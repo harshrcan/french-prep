@@ -67,8 +67,16 @@
   FR.resetLocal = () => { FR.backup('reset'); S = fresh(); S.welcomed = true; S.idv = 2; saveLocal(); };
 
   /* ---------- day / plan ---------- */
-  FR.curDay = () => { const st = new Date(S.start + 'T00:00:00'); const d = Math.floor((new Date().setHours(0, 0, 0, 0) - st.getTime()) / DAY) + 1; return Math.max(1, Math.min(20, d)); };
-  FR.rawDay = () => { const st = new Date(S.start + 'T00:00:00'); return Math.floor((new Date().setHours(0, 0, 0, 0) - st.getTime()) / DAY) + 1; };
+  // Topic-based course: each lesson keeps its number (so saved progress stays attached) but there is no calendar.
+  FR.TOPIC_NAMES = { 1: 'Être, avoir & articles', 2: 'Present tense: -ER verbs', 3: 'Aller, venir, faire, prendre', 4: 'Food, amounts & modal verbs', 5: 'Describing people', 6: '-IR and -RE verbs', 7: 'Reflexive verbs & time', 8: 'Near future & commands', 9: 'Passé composé with avoir', 10: 'Passé composé with être', 11: 'Past questions & agreement', 12: 'Imparfait', 13: 'Passé composé vs imparfait', 14: 'Object pronouns', 15: 'Y and en', 16: 'Comparing & relative pronouns', 17: 'Futur simple & time words', 18: 'Conditional & si clauses', 19: 'Real-life situations', 20: 'Review & A2 mock' };
+  FR.UNITS = [['Foundations', [1, 2, 3, 4]], ['Describing & daily life', [5, 6, 7]], ['Plans & commands', [8]], ['Talking about the past', [9, 10, 11, 12, 13]], ['Pronouns & comparing', [14, 15, 16]], ['Future & conditional', [17, 18]], ['Real life & review', [19, 20]]];
+  FR.tname = (n) => FR.TOPIC_NAMES[+n] || ('Topic ' + n);
+  FR.unitOf = (n) => (FR.UNITS.find((u) => u[1].includes(+n)) || ['', []])[0];
+  FR.autoTopic = () => { const L = LESSONS.find((l) => FR.mastery && FR.mastery(l.day) < 3); return L ? L.day : LESSONS[LESSONS.length - 1].day; };
+  FR.curDay = () => { const c = +S.cur; return c >= 1 && c <= LESSONS.length ? c : (FR.mastery ? FR.autoTopic() : 1); };
+  FR.setTopic = (n) => { S.cur = Math.max(1, Math.min(LESSONS.length, +n)); FR.save(); };
+  // words topic to revise: the most recently studied word list (other than the current topic) that hasn't been revised yet
+  FR.reviseTopic = () => { const cur = FR.curDay(); let best = null; Object.entries(S.words || {}).forEach(([k, r]) => { if (+k !== cur && r && r.learned && !r.revised && (!best || r.learned > best[1])) best = [+k, r.learned]; }); return best ? best[0] : null; };
   FR.dayRec = (n) => (S.days[n] = S.days[n] || { blocks: {}, sec: 0 });
   // Flexible daily plan. Core topics come first; the plan fits your daily target, everything else is bonus.
   FR.BLOCKS = [
@@ -87,7 +95,7 @@
   // blocks that fit today's target (revise only exists from day 2)
   // Core topics are always planned (shortened on light days); extras are added only when the target leaves room.
   FR.planned = (day) => {
-    const tgt = S.target || 60, ok = (b) => !(b.k === 'revise' && (day || FR.curDay()) < 2);
+    const tgt = S.target || 60, ok = (b) => !(b.k === 'revise' && !FR.reviseTopic());
     const core = FR.BLOCKS.filter((b) => b.core && ok(b)), coreMin = core.reduce((a, b) => a + b.m, 0);
     const f = Math.min(1, tgt / coreMin);
     const plan = core.map((b) => Object.assign({}, b, { m: Math.max(5, Math.round((b.m * f) / 5) * 5) }));
@@ -101,9 +109,11 @@
     k = FR.blockKey(k);
     const b = FR.BLOCKS.find((x) => x.k === k); if (!b) return;
     const tk = todayKey(); S.topics[tk] = S.topics[tk] || [];
-    if (!S.topics[tk].includes(k)) S.topics[tk].push(k);
-    const r = FR.dayRec(FR.curDay());
-    if (!r.blocks[k]) { r.blocks[k] = true; FR.save(); FR.toast('Topic finished: <b>' + b.t + '</b>', 'ok'); } else FR.save();
+    const isNew = !S.topics[tk].includes(k);
+    if (isNew) S.topics[tk].push(k);
+    FR.dayRec(FR.curDay()).blocks[k] = true; // per-topic record, kept for history
+    FR.save();
+    if (isNew) FR.toast('Finished: <b>' + b.t + '</b>', 'ok');
   };
 
   /* ---------- active-time tracking (counts only when visible and you interacted in the last 2 minutes) ---------- */
@@ -210,7 +220,7 @@
   FR.SPEAK = (window.SPEAK || []).sort((a, b) => a.day - b.day).map((t) => Object.assign({}, t, { V: lines(t.v), X: lines(t.x), P: lines(t.p), E: lines(t.e), Q: lines(t.q), O: lines(t.o) }));
   FR.speak = (d) => FR.SPEAK.find((t) => t.day === +d);
   FR.SPEAK_DECKS = {};
-  FR.SPEAK.forEach((t) => { FR.SPEAK_DECKS['sp' + t.day] = { id: 'sp' + t.day, name: 'Speaking ' + t.day + ': ' + t.title, day: t.day, speak: true, cards: (() => { const extra = lines((window.WORDS_EXTRA || {})[t.day]); const seen = new Set(); return t.V.concat(t.X).map((r, i) => ({ r, old: 'sp' + t.day + '-' + i })).concat(extra.map((r) => ({ r }))).filter((x) => { const k = x.r[0].toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 50).map((x) => ({ id: 'sp' + t.day + '-' + fh(x.r[0]), old: x.old, fr: x.r[0], en: x.r[1] || '' })); })() }; });
+  FR.SPEAK.forEach((t) => { FR.SPEAK_DECKS['sp' + t.day] = { id: 'sp' + t.day, name: 'Words: ' + t.title, day: t.day, speak: true, cards: (() => { const extra = lines((window.WORDS_EXTRA || {})[t.day]); const seen = new Set(); return t.V.concat(t.X).map((r, i) => ({ r, old: 'sp' + t.day + '-' + i })).concat(extra.map((r) => ({ r }))).filter((x) => { const k = x.r[0].toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 50).map((x) => ({ id: 'sp' + t.day + '-' + fh(x.r[0]), old: x.old, fr: x.r[0], en: x.r[1] || '' })); })() }; });
   /* ---------- native expressions ---------- */
   FR.EXPR = (window.EXPRESSIONS || []).map((c) => ({ id: c.id, title: c.title, items: String(c.lines).trim().split('\n').map((l) => { const [fr, en, ex, reg] = l.split('|').map((x) => (x || '').trim()); return { id: 'x-' + fh(fr), fr, en, ex, reg }; }) }));
   FR.EXPR_DECKS = {}; FR.EXPR.forEach((c) => { FR.EXPR_DECKS['ex-' + c.id] = { id: 'ex-' + c.id, name: 'Expressions: ' + c.title, day: 0, expr: true, cards: c.items.map((it) => ({ id: it.id, fr: it.fr, en: it.en })) }; });

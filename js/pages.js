@@ -6,7 +6,7 @@
   const S = () => FR.S();
 
   /* ---------- shell ---------- */
-  const NAV = [['#/', 'Today', 'home'], ['#/lessons', 'Lessons', 'book'], ['#/practice', 'Practice', 'target'], ['#/cards', 'Cards', 'cards'], ['#/me', 'Me', 'user']];
+  const NAV = [['#/', 'Today', 'home'], ['#/lessons', 'Topics', 'book'], ['#/practice', 'Practice', 'target'], ['#/cards', 'Cards', 'cards'], ['#/me', 'Me', 'user']];
   const NAV_EXTRA = [['#/dashboard', 'Dashboard', 'bolt'], ['#/words', '50 words a day', 'cards'], ['#/chat', 'AI chat partner', 'ear'], ['#/speak', 'Speaking topics', 'mic'], ['#/expressions', 'Native expressions', 'flag'], ['#/fiction', 'Fiction', 'read'], ['#/stories', 'Stories', 'read'], ['#/verbs', 'Verbs', 'verb'], ['#/write', 'Writing', 'pen'], ['#/maps', 'Concept maps', 'map']];
   function shell(active) {
     $('#tabs').innerHTML = NAV.map(([h, t, i]) => `<a href="${h}" class="${active === h ? 'on' : ''}">${ICON[i]}<span>${t}</span></a>`).join('');
@@ -58,13 +58,13 @@
 
   /* ======================= TODAY ======================= */
   function blockLinks(k, d) {
-    const L = FR.lesson(d), sid = L.stories[0], w = WRITING.filter((x) => x.day <= d).pop(), sp = FR.speak(d);
+    const L = FR.lesson(d), sid = L.stories[0], w = WRITING.filter((x) => x.day <= d).pop(), sp = FR.speak(d), rv = FR.reviseTopic();
     const fic = (window.FICTION || []).filter((f) => f.day <= d).pop();
     const a = (h, t, pri) => `<a class="btn sm ${pri ? 'pri' : ''}" href="${h}">${t}</a>`;
     return {
-      grammar: [`Day ${d}: ${L.title}`, a(`#/lesson/${d}`, 'Learn', 1) + a(`#/lesson/${d}/practice`, 'Practice') + a(`#/lesson/${d}/map`, 'Map')],
-      words: [`Topic: ${sp ? sp.title : ''} · 50 words`, a(`#/words/${d}`, 'Learn the 50', 1) + a(`#/words/${d}/quiz`, 'Quick test')],
-      revise: [d > 1 ? `Same 50 words as yesterday (${FR.speak(d - 1) ? FR.speak(d - 1).title : ''})` : 'Starts tomorrow', d > 1 ? a(`#/words/${d - 1}/revise`, 'Revise', 1) + a(`#/words/${d - 1}/quiz`, 'Test') : ''],
+      grammar: [L.title, a(`#/lesson/${d}`, 'Learn', 1) + a(`#/lesson/${d}/practice`, 'Practice') + a(`#/lesson/${d}/map`, 'Map')],
+      words: [`${sp ? sp.title : ''} · 50 words`, a(`#/words/${d}`, 'Learn the 50', 1) + a(`#/words/${d}/quiz`, 'Quick test')],
+      revise: [rv ? `The 50 words from your last session: ${FR.speak(rv) ? FR.speak(rv).title : ''}` : 'Appears after you finish a word list', rv ? a(`#/words/${rv}/revise`, 'Revise', 1) + a(`#/words/${rv}/quiz`, 'Test') : ''],
       speaking: [`${sp ? sp.title : ''}: answer 4 questions aloud`, a(`#/lesson/${d}/speak`, 'Speak', 1) + a(`#/shadow/${sid}`, 'Shadow')],
       story: [`${FR.story(sid).title}${fic ? ' · or fiction: ' + fic.title : ''}`, a(`#/story/${sid}`, 'Read', 1) + a(`#/story/${sid}/listen`, 'Listen') + (fic ? a(`#/story/${fic.id}`, 'Fiction') : '')],
       chat: ['Roleplay a real situation and get corrections', a('#/chat', 'Start a chat', 1)],
@@ -72,59 +72,61 @@
       writing: [`Task: ${w.title}`, a(`#/write/${w.id}`, 'Write', 1)]
     }[k];
   }
+  function topicGrid(cur) {
+    return FR.UNITS.map(([u, ns]) => `<div class="eyebrow" style="margin:12px 0 6px">${esc(u)}</div><div class="row" style="gap:6px">${ns.map((n) => { const m = FR.mastery(n); const cls = m >= 4 ? 'ok' : m >= 3 ? 'ok' : m >= 1 ? 'gold' : ''; return `<a class="pill ${cls}" href="#/lesson/${n}" style="${n === cur ? 'outline:2px solid var(--gold);outline-offset:1px' : ''}" title="${esc(FR.lesson(n).title)}">${m >= 3 ? '✓ ' : ''}${esc(FR.tname(n))}</a>`; }).join('')}</div>`).join('');
+  }
   function pageToday() {
-    setTop('Today'); const st = S(), raw = FR.rawDay(), d = FR.curDay(), L = FR.lesson(d), rec = FR.dayRec(d);
+    setTop('Today'); const st = S(), d = FR.curDay(), L = FR.lesson(d);
     const sec = st.log[FR.todayKey()] || 0, due = FR.dueReviews(), mist = st.mist.filter((id) => FR.EX[id]).length;
-    const dueCards = FR.allDecks().reduce((a, dk) => a + FR.deckStats(dk).due, 0);
-    const startDate = new Date(st.start + 'T00:00:00'), tgt = st.target || 60;
-    let hero;
-    if (raw < 1) hero = `<div class="eyebrow">Starts ${startDate.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div><h1>Get ready</h1><p class="dim">Your plan has not started yet. Day 1 is shown below so you can preview it.</p>`;
-    else if (raw > 20) hero = `<div class="eyebrow">Program complete · day ${raw}</div><h1>Keep it alive</h1><p class="dim">Daily now: due cards, retests, one story, one chat. Then start B1 topics.</p>`;
-    else hero = `<div class="eyebrow">Day ${d} of 20 · ${esc(L.lvl)} · ${esc(L.theme)}</div><h1>${esc(L.title)}</h1>`;
-    const plan = FR.planned(d), planKeys = plan.map((b) => b.k), doneSet = FR.doneKeys(rec);
-    const blockHtml = (b) => { const [desc, links] = blockLinks(b.k, d); const on = doneSet.includes(b.k); return `<div class="block"><button class="tick ${on ? 'on' : ''}" data-k="${b.k}" aria-label="Mark done">${ICON.check}</button><div style="flex:1;min-width:0"><div class="row between"><span class="bt">${b.t}${b.core ? '' : ''}</span><span class="bm">~${b.m} min</span></div><div class="bd">${esc(desc)}</div><div class="row" style="gap:6px">${links}</div></div></div>`; };
-    const bonus = FR.BLOCKS.filter((b) => !planKeys.includes(b.k) && !(b.k === 'revise' && d < 2));
+    const dueCards = FR.allDecks().reduce((a, dk) => a + FR.deckStats(dk).due, 0), tgt = st.target || 60;
+    const plan = FR.planned(d), planKeys = plan.map((b) => b.k), doneSet = st.topics[FR.todayKey()] || [];
+    const blockHtml = (b) => { const [desc, links] = blockLinks(b.k, d); const on = doneSet.includes(b.k); return `<div class="block"><button class="tick ${on ? 'on' : ''}" data-k="${b.k}" aria-label="Mark done">${ICON.check}</button><div style="flex:1;min-width:0"><div class="row between"><span class="bt">${b.t}</span><span class="bm">~${b.m} min</span></div><div class="bd">${esc(desc)}</div><div class="row" style="gap:6px">${links}</div></div></div>`; };
+    const bonus = FR.BLOCKS.filter((b) => !planKeys.includes(b.k) && !(b.k === 'revise' && !FR.reviseTopic()));
     const planDone = plan.filter((b) => doneSet.includes(b.k)).length, planMin = plan.reduce((x, b) => x + b.m, 0);
-    const topicsToday = FR.topicsOn(FR.todayKey());
-    const grid = LESSONS.map((l) => { const m = FR.mastery(l.day); const r = st.days[l.day]; const comp = r ? FR.doneKeys(r).length : 0; const cls = m >= 3 && comp >= 4 ? 'd3' : comp >= 2 || m >= 3 ? 'd2' : comp || m ? 'd1' : ''; return `<a href="#/lesson/${l.day}" class="${cls} ${l.day === d && raw >= 1 && raw <= 20 ? 'cur' : ''}" title="Day ${l.day}: ${esc(l.title)}">${l.day}</a>`; }).join('');
-    const exd = FR.exprOfDay();
-    main.innerHTML = `<div class="hero">${hero}</div>
+    const exd = FR.exprOfDay(), mastered = LESSONS.filter((l) => FR.mastery(l.day) >= 3).length;
+    main.innerHTML = `<div class="hero"><div class="eyebrow">Current topic · ${esc(FR.unitOf(d))} · ${esc(L.lvl)}</div><h1>${esc(FR.tname(d))}</h1><p class="dim" style="margin:0">${esc(L.title)}</p>
+        <div class="row" style="margin-top:12px;gap:6px"><button class="btn sm ghost" data-a="prev" ${d > 1 ? '' : 'disabled'}>${ICON.back} Previous</button><select id="tsel" style="flex:1;min-width:160px;padding:8px 10px">${FR.UNITS.map(([u, ns]) => `<optgroup label="${esc(u)}">${ns.map((n) => `<option value="${n}" ${n === d ? 'selected' : ''}>${FR.mastery(n) >= 3 ? '✓ ' : ''}${esc(FR.tname(n))}</option>`).join('')}</optgroup>`).join('')}</select><button class="btn sm ghost" data-a="next" ${d < LESSONS.length ? '' : 'disabled'}>Next ${ICON.next}</button></div></div>
       ${FR.charCard('prof', esc(FR.profTip(d)) + (planDone === plan.length ? ' <b>Plan du jour terminé !</b>' : ''))}
-      ${L.assess && raw >= 1 ? `<a class="tile today" href="#/mock/${L.assess}" style="margin-bottom:14px"><div class="k">Assessment day</div><div class="t">${esc(MOCKS[L.assess].title)}</div><div class="s">${esc(MOCKS[L.assess].desc)}${st.mocks[L.assess] ? ' · best ' + st.mocks[L.assess].best + '%' : ''}</div></a>` : ''}
-      <div class="card"><div class="row between"><h3 style="margin:0">Today's plan</h3><span class="pill ${planDone === plan.length ? 'ok' : 'gold'}">${planDone}/${plan.length} topics</span></div>
+      ${L.assess ? `<a class="tile today" href="#/mock/${L.assess}" style="margin-bottom:14px"><div class="k">Checkpoint</div><div class="t">${esc(MOCKS[L.assess].title)}</div><div class="s">${esc(MOCKS[L.assess].desc)}${st.mocks[L.assess] ? ' · best ' + st.mocks[L.assess].best + '%' : ''}</div></a>` : ''}
+      <div class="card"><div class="row between"><h3 style="margin:0">Today's plan</h3><span class="pill ${planDone === plan.length ? 'ok' : 'gold'}">${planDone}/${plan.length} done</span></div>
         <div class="row between" style="margin:10px 0 6px"><span class="dim" style="font-size:13px">Time I have today:</span><div class="seg" style="margin:0">${FR.TARGETS.map((m) => `<button data-tg="${m}" class="${tgt === m ? 'on' : ''}">${m < 60 ? m + 'm' : m / 60 + 'h'}</button>`).join('')}</div></div>
-        <div class="row between" style="margin:8px 0 4px"><span class="dim" style="font-size:13px">Active time <b style="color:var(--tx)">${FR.fmtMin(sec)}</b> · plan ~${planMin} min · <b style="color:var(--tx)">${topicsToday}</b> topic${topicsToday === 1 ? '' : 's'} finished today</span></div>
+        <div class="row between" style="margin:8px 0 4px"><span class="dim" style="font-size:13px">Active time <b style="color:var(--tx)">${FR.fmtMin(sec)}</b> · plan ~${planMin} min · <b style="color:var(--tx)">${doneSet.length}</b> finished today</span></div>
         <div class="progress ${planDone === plan.length ? 'ok' : ''}"><i style="width:${Math.round((planDone / plan.length) * 100)}%"></i></div>
         <div style="margin-top:6px">${plan.map(blockHtml).join('')}</div>
-        ${bonus.length ? `<details style="margin-top:8px"><summary class="dim" style="cursor:pointer">Bonus if you have extra time (${bonus.length})</summary>${bonus.map(blockHtml).join('')}</details>` : ''}</div>
+        ${bonus.length ? `<details style="margin-top:8px"><summary class="dim" style="cursor:pointer">Bonus if you have extra time (${bonus.length})</summary>${bonus.map(blockHtml).join('')}</details>` : ''}
+        ${FR.mastery(d) >= 3 && d < LESSONS.length ? `<div class="feedback ok" style="margin-top:10px"><div class="verdict">This topic is solid (80%+).</div><button class="btn sm pri" data-a="next2">Move on to: ${esc(FR.tname(d + 1))} ${ICON.next}</button></div>` : ''}</div>
       ${exd ? `<div class="card tight"><div class="eyebrow">Expression of the day</div><div class="row between"><span class="fr" style="font-size:1.15rem">${esc(exd.fr)}</span>${FR.sayBtn(exd.fr)}</div><div class="dim" style="font-size:13.5px">${esc(exd.en)} · <i>${esc(exd.ex)}</i></div></div>` : ''}
       ${due.length || mist || dueCards ? `<div class="card"><h3>Reviews due</h3>
-        ${due.map((l) => `<div class="list-row"><div class="grow"><b>Retest Day ${l.day}</b><div class="dim" style="font-size:13px">${esc(l.title)}</div></div><a class="btn sm pri" href="#/lesson/${l.day}/retest">Retest</a></div>`).join('')}
+        ${due.map((l) => `<div class="list-row"><div class="grow"><b>Retest: ${esc(FR.tname(l.day))}</b><div class="dim" style="font-size:13px">${esc(l.title)}</div></div><a class="btn sm pri" href="#/lesson/${l.day}/retest">Retest</a></div>`).join('')}
         ${dueCards ? `<div class="list-row"><div class="grow"><b>${dueCards} flashcards due</b></div><a class="btn sm" href="#/cards/all">Review</a></div>` : ''}
         ${mist ? `<div class="list-row"><div class="grow"><b>${mist} past mistakes</b><div class="dim" style="font-size:13px">Get each one right to clear it</div></div><a class="btn sm" href="#/quiz?mode=mistakes">Fix them</a></div>` : ''}</div>` : ''}
-      <div class="card"><div class="row between"><h3 style="margin:0">20-day map</h3><a class="btn sm ghost" href="#/dashboard">Dashboard</a></div><div class="days" style="margin-top:12px">${grid}</div></div>
+      <div class="card"><div class="row between"><h3 style="margin:0">All topics</h3><span class="pill ${mastered ? 'ok' : ''}">${mastered}/${LESSONS.length} solid</span></div>${topicGrid(d)}<div style="margin-top:12px"><a class="btn sm ghost" href="#/dashboard">Dashboard</a></div></div>
       ${rankCard()}`;
-    $$('.tick', main).forEach((t) => (t.onclick = () => { const k = t.dataset.k; if (!doneSet.includes(k)) FR.markBlock(k); else { const r = FR.dayRec(d); delete r.blocks[k]; Object.keys(r.blocks).forEach((x) => { if (FR.blockKey(x) === k) delete r.blocks[x]; }); const tk = FR.todayKey(); st.topics[tk] = (st.topics[tk] || []).filter((x) => x !== k); FR.save(); } pageToday(); }));
+    $$('.tick', main).forEach((t) => (t.onclick = () => { const k = t.dataset.k; if (!doneSet.includes(k)) FR.markBlock(k); else { const tk = FR.todayKey(); st.topics[tk] = (st.topics[tk] || []).filter((x) => x !== k); FR.save(); } pageToday(); }));
     $$('[data-tg]', main).forEach((b) => (b.onclick = () => { st.target = +b.dataset.tg; FR.save(); pageToday(); }));
+    $('#tsel').onchange = (e) => { FR.setTopic(e.target.value); pageToday(); };
+    main.querySelector('[data-a=prev]').onclick = () => { FR.setTopic(d - 1); pageToday(); };
+    main.querySelector('[data-a=next]').onclick = () => { FR.setTopic(d + 1); pageToday(); };
+    const n2 = main.querySelector('[data-a=next2]'); if (n2) n2.onclick = () => { FR.setTopic(d + 1); pageToday(); window.scrollTo(0, 0); };
   }
 
   /* ======================= LESSONS ======================= */
   function pageLessons() {
-    setTop('Lessons'); const d = FR.curDay();
-    main.innerHTML = `<div class="hero"><div class="eyebrow">20 days · A1 basics → A2 → B1 bridge</div><h1>Lessons</h1><p class="dim">Each lesson: concept with audio examples, concept map, 18 to 22 exercises, verb tables, flashcards and a story.</p></div>
-      <div class="grid g2">${LESSONS.map((l) => { const m = FR.mastery(l.day), r = S().les[l.day]; return `<a class="tile ${l.day === d ? 'today' : ''} ${m >= 3 ? 'done' : ''}" href="#/lesson/${l.day}"><div class="row between"><span class="k">Day ${l.day} · ${l.lvl}${l.assess ? ' · test' : ''}</span>${FR.masteryDots(m)}</div><div class="t">${esc(l.title)}</div><div class="s">${esc(l.theme)}${r && r.tries ? ' · best ' + r.best + '%' : ''}</div></a>`; }).join('')}</div>`;
+    setTop('Topics'); const d = FR.curDay();
+    main.innerHTML = `<div class="hero"><div class="eyebrow">${LESSONS.length} grammar topics · A1 basics → A2 → B1 bridge</div><h1>Topics</h1><p class="dim">Go in order or jump to any topic. Each has a concept page with audio, a concept map, exercises, verb tables, 50 words, a speaking topic and a story.</p></div>
+      ${FR.UNITS.map(([u, ns]) => `<h3>${esc(u)}</h3><div class="grid g2">${ns.map((n) => { const l = FR.lesson(n), m = FR.mastery(n), r = S().les[n]; return `<a class="tile ${n === d ? 'today' : ''} ${m >= 3 ? 'done' : ''}" href="#/lesson/${n}"><div class="row between"><span class="k">${esc(l.lvl)}${n === d ? ' · current' : ''}${l.assess ? ' · checkpoint' : ''}</span>${FR.masteryDots(m)}</div><div class="t">${esc(FR.tname(n))}</div><div class="s">${esc(l.title)}${r && r.tries ? ' · best ' + r.best + '%' : ''}</div></a>`; }).join('')}</div>`).join('')}`;
   }
   function pageLesson(day, tab) {
     const L = FR.lesson(day); if (!L) return notFound();
     tab = tab || 'learn';
-    setTop('Day ' + L.day + ' · ' + L.theme, '#/lessons');
+    setTop(FR.tname(L.day), '#/lessons');
     const rec = FR.lesRec(L.day);
     if (tab === 'retest') return startLessonSet(L, 'retest');
     const tabs = [['learn', 'Learn'], ['map', 'Concept map'], ['practice', 'Practice'], ['speak', 'Speak'], ['verbs', 'Verbs'], ['words', 'Words'], ['story', 'Story']];
     let body = '';
     if (tab === 'learn') {
       if (!rec.seen) { rec.seen = Date.now(); FR.save(); }
-      body = `${FR.charCard('prof', 'Bienvenue au cours du jour ' + L.day + ' ! Lis, écoute chaque exemple, puis passe à la pratique.')}<div class="card"><h4>By the end you can</h4><ul style="margin:0;padding-left:1.2em">${L.goals.map((g) => `<li>${esc(g)}</li>`).join('')}</ul></div>
+      body = `${FR.charCard('prof', 'Bienvenue ! Sujet : ' + esc(FR.tname(L.day)) + '. Lis, écoute chaque exemple, puis passe à la pratique.')}<div class="card"><h4>By the end you can</h4><ul style="margin:0;padding-left:1.2em">${L.goals.map((g) => `<li>${esc(g)}</li>`).join('')}</ul></div>
         <div class="concept">${renderConcept(L.concept)}</div>
         <hr><div class="row"><a class="btn pri" href="#/lesson/${L.day}/practice">Practice now ${ICON.next}</a><a class="btn" href="#/lesson/${L.day}/map">Concept map</a><a class="btn ghost" href="#/shadow/lesson/${L.day}">Shadow the examples</a></div>`;
     } else if (tab === 'map') {
@@ -133,7 +135,7 @@
       const exs = FR.lessonEx(L.day), m = FR.mastery(L.day), nr = FR.nextReview(L.day);
       const cnt = (t) => exs.filter((e) => e.t === t).length;
       body = `<div class="card"><div class="row between"><div><div class="eyebrow">Mastery</div><div class="row">${FR.masteryDots(m)} <b>${FR.MASTERY[m]}</b></div></div><div style="text-align:right"><div class="eyebrow">Best</div><b>${rec.best || 0}%</b></div></div>
-          <p class="dim" style="margin-bottom:0">80%+ = usable. Pass again on a later day (retests at 1, 3, 7, 14 days) to reach Retained.${nr ? ' Next retest: <b>' + nr.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + '</b>.' : ''}</p></div>
+          <p class="dim" style="margin-bottom:0">80%+ = usable. Pass again on a later date (retests after 1, 3, 7 and 14 days) to reach Retained.${nr ? ' Next retest: <b>' + nr.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + '</b>.' : ''}</p></div>
         <div class="grid g2">
           <button class="tile" data-set="full"><div class="k">${exs.length} questions</div><div class="t">Full set</div><div class="s">All types, shuffled. Counts toward mastery.</div></button>
           <button class="tile" data-set="quick"><div class="k">10 questions</div><div class="t">Quick 10</div><div class="s">Weighted toward your weak items.</div></button>
@@ -147,7 +149,7 @@
     } else if (tab === 'verbs') {
       const vs = L.verbs.map((n) => VERBS.find((v) => v.i === n)).filter(Boolean);
       const tenses = Object.keys(CONJ.TENSES).filter((t) => FR.TENSE_DAY[t] <= L.day);
-      body = `<div class="row" style="margin-bottom:12px"><a class="btn pri" href="#/drill?day=${L.day}">${ICON.bolt} Drill these verbs</a></div><p class="dim">Tenses shown are the ones unlocked by Day ${L.day}. Tap any line to hear it.</p>
+      body = `<div class="row" style="margin-bottom:12px"><a class="btn pri" href="#/drill?day=${L.day}">${ICON.bolt} Drill these verbs</a></div><p class="dim">Tenses shown are the ones covered up to this topic. Tap any line to hear it.</p>
         ${vs.map((v) => `<div class="card"><div class="row between"><h3 style="margin:0"><span class="fr">${esc(v.i)}</span> <span class="dim" style="font-size:.8em;font-family:var(--sans)">${esc(v.e)}</span></h3><a class="btn sm ghost" href="#/verb/${encodeURIComponent(v.i)}">All tenses</a></div>
         <div class="conj" style="margin-top:10px">${tenses.map((t) => conjCard(v, t)).join('')}</div></div>`).join('')}`;
     } else if (tab === 'words') {
@@ -159,8 +161,9 @@
     } else if (tab === 'story') {
       body = L.stories.map((sid) => { const s = FR.story(sid); return `<a class="tile" href="#/story/${sid}"><div class="k">${s.lvl} · ${esc(s.focus)}</div><div class="t">${esc(s.title)}</div><div class="s">Read, listen, shadow, dictation, questions</div></a>`; }).join('');
     }
-    main.innerHTML = `<div class="eyebrow">Day ${L.day} · ${L.lvl}</div><h1>${esc(L.title)}</h1>
+    main.innerHTML = `<div class="eyebrow">${esc(FR.unitOf(L.day))} · ${L.lvl}</div><h1>${esc(FR.tname(L.day))}</h1><p class="dim" style="margin-top:-4px">${L.title !== FR.tname(L.day) ? esc(L.title) + ' · ' : ''}${L.day !== FR.curDay() ? `<a href="#/lesson/${L.day}" data-a="setcur">make this my current topic</a>` : 'current topic'}</p>
       <div class="lesson-tabs">${tabs.map(([k, t]) => `<button class="${k === tab ? 'on' : ''}" data-t="${k}">${t}</button>`).join('')}</div><div id="lbody">${body}</div>`;
+    const sc = main.querySelector('[data-a=setcur]'); if (sc) sc.onclick = (e) => { e.preventDefault(); FR.setTopic(L.day); FR.toast('Current topic: <b>' + esc(FR.tname(L.day)) + '</b>', 'ok'); pageLesson(L.day, tab); };
     $$('.lesson-tabs button', main).forEach((b) => (b.onclick = () => { location.hash = '#/lesson/' + L.day + (b.dataset.t === 'learn' ? '' : '/' + b.dataset.t); }));
     if (tab === 'map') bindMap(main);
     if (tab === 'speak') bindSpeak(FR.speak(L.day));
@@ -170,8 +173,8 @@
     let items = FR.lessonEx(L.day);
     if (kind === 'quick' || kind === 'retest') items = FR.pickWeighted(items, kind === 'retest' ? 12 : 10);
     else if (kind !== 'full') items = items.filter((e) => e.t === kind);
-    setTop('Day ' + L.day + ' practice', '#/lesson/' + L.day + '/practice');
-    FR.runSet({ el: main, items: shuffle(items), mode: 'lesson', title: `Day ${L.day} · ${kind === 'retest' ? 'retest' : kind}`,
+    setTop(FR.tname(L.day) + ' · practice', '#/lesson/' + L.day + '/practice');
+    FR.runSet({ el: main, items: shuffle(items), mode: 'lesson', title: `${FR.tname(L.day)} · ${kind === 'retest' ? 'retest' : kind}`,
       onResult: (r) => { if (r.quit && r.n < 5) return; if (kind === 'full' || kind === 'quick' || kind === 'retest') FR.lessonResult(L.day, r.pct); if (r.n >= 8) FR.markBlock('grammar'); },
       onQuit: () => { location.hash = '#/lesson/' + L.day + '/practice'; } });
   }
@@ -223,8 +226,8 @@
   }
   function pageSpeakList() {
     setTop('Speaking topics', '#/practice'); const d = FR.curDay();
-    main.innerHTML = `<div class="hero"><div class="char-corner">${FR.CHAR.student}</div><h1>Speaking topics</h1><p class="dim">One topic per day, matched to that day's grammar. Each has vocabulary, native phrases, graded questions, opinion builders and two sample answers (your level and B1).</p></div>
-      <div class="grid g2">${FR.SPEAK.map((t) => { const r = (S().sp || {})[t.day]; return `<a class="tile ${t.day === d ? 'today' : ''}" href="#/lesson/${t.day}/speak"><div class="row between"><span class="k">Day ${t.day} · ${esc(t.lvl)}</span>${r && r.q ? `<span class="pill ok">${r.q} answers</span>` : ''}</div><div class="t">${esc(t.title)}</div><div class="s">${esc(t.focus)}</div></a>`; }).join('')}</div>`;
+    main.innerHTML = `<div class="hero"><div class="char-corner">${FR.CHAR.student}</div><h1>Speaking topics</h1><p class="dim">One speaking topic for each grammar topic, using that grammar. Each has vocabulary, native phrases, graded questions, opinion builders and two sample answers (your level and B1).</p></div>
+      <div class="grid g2">${FR.SPEAK.map((t) => { const r = (S().sp || {})[t.day]; return `<a class="tile ${t.day === d ? 'today' : ''}" href="#/lesson/${t.day}/speak"><div class="row between"><span class="k">${esc(FR.tname(t.day))} · ${esc(t.lvl)}</span>${r && r.q ? `<span class="pill ok">${r.q} answers</span>` : ''}</div><div class="t">${esc(t.title)}</div><div class="s">${esc(t.focus)}</div></a>`; }).join('')}</div>`;
   }
   function conjCard(v, t) { return `<div class="card"><h4>${CONJ.TENSES[t]}</h4>${[0, 1, 2, 3, 4, 5].map((k) => { const l = CONJ.line(v, t, k); return l ? `<div class="l" style="cursor:pointer">${esc(l)}</div>` : ''; }).join('')}</div>`; }
 
@@ -234,9 +237,9 @@
     const mist = st.mist.filter((id) => FR.EX[id]).length;
     const t = (h, k, title, s) => `<a class="tile" href="${h}"><div class="k">${k}</div><div class="t">${title}</div><div class="s">${s}</div></a>`;
     main.innerHTML = `<div class="hero"><div class="char-corner">${FR.CHAR.cat}</div><h1>Practice</h1><p class="dim">Everything shows the answer and the rule after you try.</p></div>
-      <div class="row" style="margin-bottom:14px"><span class="dim" style="font-size:13px">Quiz scope:</span><div class="seg" style="margin:0;flex:0 0 auto"><button data-sc="today" class="${scope === 'today' ? 'on' : ''}">Days 1–${d}</button><button data-sc="all" class="${scope === 'all' ? 'on' : ''}">All 20 days</button></div></div>
+      <div class="row" style="margin-bottom:14px"><span class="dim" style="font-size:13px">Quiz scope:</span><div class="seg" style="margin:0;flex:0 0 auto"><button data-sc="today" class="${scope === 'today' ? 'on' : ''}">Topics so far</button><button data-sc="all" class="${scope === 'all' ? 'on' : ''}">All topics</button></div></div>
       <h3>Daily</h3><div class="grid g2">
-        ${t('#/words/' + d, 'day ' + d, '50 words a day', 'Today\'s topic words, plus yesterday\'s for revision.')}
+        ${t('#/words/' + d, 'current topic', '50 words per topic', 'Learn the current topic\'s 50 words, then revise them next session.')}
         ${t('#/chat', 'roleplay', 'AI chat partner', 'Talk through real situations and get corrections.')}
         ${t('#/expressions', FR.EXPR.reduce((a, c) => a + c.items.length, 0) + ' expressions', 'Native expressions', 'Reactions, fillers, idioms, Québec French.')}
         ${t('#/fiction', (window.FICTION || []).length + ' stories', 'Fiction', 'Original short stories, A2 to B1.')}
@@ -258,16 +261,16 @@
         ${t('#/stories', STORIES.length + ' stories', 'Reading library', 'A1 to B1 stories with glossary, translation and questions.')}
         ${t(`#/story/${FR.lesson(d).stories[0]}/listen`, 'audio only', 'Listening', 'Hear the story without text, answer, then check the transcript.')}
         ${t(`#/dict?day=${d}`, '8 sentences', 'Dictation', 'Write exactly what you hear. Word-by-word correction.')}
-        ${t(`#/lesson/${d}/speak`, 'day ' + d, 'Today\'s speaking topic', FR.speak(d) ? FR.speak(d).title : '')}
-        ${t('#/speak', '20 topics', 'All speaking topics', 'Vocabulary, questions, opinions and sample answers for every day.')}
+        ${t(`#/lesson/${d}/speak`, 'current topic', 'Speaking topic', FR.speak(d) ? FR.speak(d).title : '')}
+        ${t('#/speak', LESSONS.length + ' topics', 'All speaking topics', 'Vocabulary, questions, opinions and sample answers for every topic.')}
         ${t(`#/shadow/${FR.lesson(d).stories[0]}`, 'speaking', 'Shadowing', 'Repeat with the audio, record yourself, check pronunciation.')}
         ${t(`#/seq/${FR.lesson(d).stories[0]}`, 'stories', 'Story ordering', 'Put the sentences of a story back in order.')}
       </div>
       <h3>Writing and tests</h3><div class="grid g2">
         ${t('#/write', WRITING.length + ' tasks', 'Story and sentence writing', 'Guided tasks with a live checklist, error scan and model answers.')}
-        ${t('#/mock/a1', 'Day 7', MOCKS.a1.title, MOCKS.a1.desc)}
-        ${t('#/mock/a2', 'Day 11', MOCKS.a2.title, MOCKS.a2.desc)}
-        ${t('#/mock/a3', 'Day 20', MOCKS.a3.title, MOCKS.a3.desc)}
+        ${t('#/mock/a1', 'topics 1–7', MOCKS.a1.title, MOCKS.a1.desc)}
+        ${t('#/mock/a2', 'topics 1–11', MOCKS.a2.title, MOCKS.a2.desc)}
+        ${t('#/mock/a3', 'all topics', MOCKS.a3.title, MOCKS.a3.desc)}
         ${t('#/maps', '20 maps', 'Concept maps', 'Every grammar topic as a tree.')}
       </div>`;
     $$('[data-sc]', main).forEach((b) => (b.onclick = () => { st.scope = b.dataset.sc; FR.save(); pagePractice(); }));
@@ -292,13 +295,13 @@
       <div class="row" style="margin-bottom:12px"><a class="btn pri" href="#/drill">${ICON.bolt} Start a drill</a></div>
       <input type="text" id="vq" placeholder="Search a verb (French or English)" style="margin-bottom:14px">
       <div id="vl"></div>`;
-    const draw = (f) => { f = (f || '').toLowerCase(); $('#vl').innerHTML = Object.keys(FAM).map((k) => { const vs = VERBS.filter((v) => v.f === k && (!f || v.i.includes(f) || v.e.toLowerCase().includes(f))); return vs.length ? `<h3>${FAM[k]}</h3><div class="card tight">${vs.map((v) => `<a class="list-row" href="#/verb/${encodeURIComponent(v.i)}" style="color:var(--tx)"><div class="grow"><span class="fr">${esc(v.i)}</span> <span class="dim" style="font-size:13px">· ${esc(v.e)}</span></div><span class="tag">day ${v.d}</span></a>`).join('')}</div>` : ''; }).join(''); };
+    const draw = (f) => { f = (f || '').toLowerCase(); $('#vl').innerHTML = Object.keys(FAM).map((k) => { const vs = VERBS.filter((v) => v.f === k && (!f || v.i.includes(f) || v.e.toLowerCase().includes(f))); return vs.length ? `<h3>${FAM[k]}</h3><div class="card tight">${vs.map((v) => `<a class="list-row" href="#/verb/${encodeURIComponent(v.i)}" style="color:var(--tx)"><div class="grow"><span class="fr">${esc(v.i)}</span> <span class="dim" style="font-size:13px">· ${esc(v.e)}</span></div><span class="tag" title="${esc(FR.tname(v.d))}">topic ${v.d}</span></a>`).join('')}</div>` : ''; }).join(''); };
     draw(); $('#vq').oninput = (e) => draw(e.target.value);
   }
   function pageVerb(inf) {
     const v = VERBS.find((x) => x.i === decodeURIComponent(inf)); if (!v) return notFound();
     setTop(v.i, '#/verbs');
-    main.innerHTML = `<div class="eyebrow">${FAM[v.f]} · introduced day ${v.d}</div><h1 class="fr">${esc(v.i)} ${FR.sayBtn(v.i)}</h1><p class="dim">${esc(v.e)} · participle <b class="fr">${esc(CONJ.participle(v))}</b> · auxiliary <b>${CONJ.aux(v)}</b></p>
+    main.innerHTML = `<div class="eyebrow">${FAM[v.f]} · introduced in: ${esc(FR.tname(v.d))}</div><h1 class="fr">${esc(v.i)} ${FR.sayBtn(v.i)}</h1><p class="dim">${esc(v.e)} · participle <b class="fr">${esc(CONJ.participle(v))}</b> · auxiliary <b>${CONJ.aux(v)}</b></p>
       <div class="conj">${Object.keys(CONJ.TENSES).map((t) => conjCard(v, t)).join('')}</div>
       <div class="row" style="margin-top:14px"><a class="btn pri" href="#/drill?verb=${encodeURIComponent(v.i)}">${ICON.bolt} Drill this verb</a></div>`;
   }
@@ -308,11 +311,11 @@
       let vs, tenses;
       if (q.verb) { vs = VERBS.filter((v) => v.i === q.verb); tenses = Object.keys(CONJ.TENSES).filter((t) => FR.TENSE_DAY[t] <= Math.max(FR.curDay(), 1) || st.scope === 'all'); if (!tenses.length) tenses = ['present']; }
       else { const L = FR.lesson(q.day); vs = L.verbs.map((n) => VERBS.find((v) => v.i === n)).filter(Boolean); tenses = Object.keys(CONJ.TENSES).filter((t) => FR.TENSE_DAY[t] <= L.day); }
-      return runDrill(vs, tenses, 15, q.day ? 'Day ' + q.day + ' verbs' : q.verb);
+      return runDrill(vs, tenses, 15, q.day ? FR.tname(q.day) + ' · verbs' : q.verb);
     }
     const d = FR.curDay(), sel = st.drillSel || { set: 'unlocked', tenses: Object.keys(CONJ.TENSES).filter((t) => FR.TENSE_DAY[t] <= d), n: 15 };
     main.innerHTML = `<div class="hero"><h1>Verb drill</h1><p class="dim">Type the verb form for the subject shown. Accents count. Lifetime: ${st.drill.c}/${st.drill.n} correct.</p></div>
-      <div class="card"><h4>Verbs</h4><div class="seg" id="vset">${[['day', 'Today\'s verbs'], ['unlocked', 'Days 1–' + d], ['core', 'Core 10'], ['all', 'All']].map(([k, t]) => `<button data-v="${k}" class="${sel.set === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="card"><h4>Verbs</h4><div class="seg" id="vset">${[['day', 'Current topic'], ['unlocked', 'Topics so far'], ['core', 'Core 10'], ['all', 'All']].map(([k, t]) => `<button data-v="${k}" class="${sel.set === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <h4 style="margin-top:16px">Tenses</h4><div class="row" id="tset">${Object.entries(CONJ.TENSES).map(([k, t]) => `<button class="btn sm ${sel.tenses.includes(k) ? 'pri' : ''}" data-t="${k}">${t}</button>`).join('')}</div>
       <h4 style="margin-top:16px">Questions</h4><div class="seg" id="nset">${[10, 15, 25, 40].map((n) => `<button data-n="${n}" class="${sel.n === n ? 'on' : ''}">${n}</button>`).join('')}</div>
       <button class="btn pri block" style="margin-top:18px" id="go">Start drill</button></div>`;
@@ -340,7 +343,7 @@
   function pageStories() {
     setTop('Stories', '#/practice');
     main.innerHTML = `<div class="hero"><div class="char-corner">${FR.CHAR.ghost}</div><h1>Reading library</h1><p class="dim">Graded from A1 to B1. Each story has audio, line-by-line translation, a glossary, questions, a listening mode, shadowing and dictation.</p></div>
-      <div class="grid g2">${STORIES.filter((s) => !s.fiction).map((s) => { const r = S().st[s.id] || {}; return `<a class="tile ${r.quiz >= 80 ? 'done' : ''}" href="#/story/${s.id}"><div class="row between"><span class="k">Day ${s.day} · ${s.lvl}</span>${r.quiz != null ? `<span class="pill ${r.quiz >= 80 ? 'ok' : ''}">${r.quiz}%</span>` : ''}</div><div class="t">${esc(s.title)}</div><div class="s">${esc(s.focus)}</div></a>`; }).join('')}</div>`;
+      <div class="grid g2">${STORIES.filter((s) => !s.fiction).map((s) => { const r = S().st[s.id] || {}; return `<a class="tile ${r.quiz >= 80 ? 'done' : ''}" href="#/story/${s.id}"><div class="row between"><span class="k">${esc(FR.tname(s.day))} · ${s.lvl}</span>${r.quiz != null ? `<span class="pill ${r.quiz >= 80 ? 'ok' : ''}">${r.quiz}%</span>` : ''}</div><div class="t">${esc(s.title)}</div><div class="s">${esc(s.focus)}</div></a>`; }).join('')}</div>`;
   }
   function pageStory(id, mode) {
     const s = FR.story(id); if (!s) return notFound();
@@ -357,7 +360,7 @@
     let showEn = false, showTx = !listen, rate = st.rate || 0.9;
     const lines = s.lines.map((l) => l[0]);
     function draw() {
-      main.innerHTML = `<div class="eyebrow">Day ${s.day} · ${s.lvl} · ${esc(s.focus)}</div><h1>${esc(s.title)}</h1>
+      main.innerHTML = `<div class="eyebrow">${s.fiction ? esc(s.genre) : esc(FR.tname(s.day))} · ${s.lvl} · ${esc(s.focus)}</div><h1>${esc(s.title)}</h1>
         ${listen ? '<p class="dim">Listen at least twice without reading. Then answer the questions. Only then reveal the transcript.</p>' : ''}
         <div class="player"><button class="btn pri sm" data-a="play">${ICON.play} Play all</button><button class="btn sm ghost" data-a="stop">${ICON.stop}</button><span class="grow"></span>
           <div class="speed">${[0.7, 0.85, 1].map((r) => `<button data-r="${r}" class="${rate === r ? 'on' : ''}">${r}×</button>`).join('')}</div></div>
@@ -403,7 +406,7 @@
     FR.runSet({ el: main, items, title: 'Dictation', mode: 'dict', onResult: (r) => { if (r.n >= 5) FR.markBlock('listening'); }, onQuit: () => history.back() });
   }
   function pageShadow(a, b) {
-    if (a === 'lesson') { const L = FR.lesson(b); if (!L) return notFound(); setTop('Shadow · Day ' + L.day, '#/lesson/' + L.day); return FR.runShadow({ el: main, lines: lessonExamples(L), title: 'Day ' + L.day + ' examples', back: '#/lesson/' + L.day }); }
+    if (a === 'lesson') { const L = FR.lesson(b); if (!L) return notFound(); setTop('Shadow · ' + FR.tname(L.day), '#/lesson/' + L.day); return FR.runShadow({ el: main, lines: lessonExamples(L), title: FR.tname(L.day) + ' · examples', back: '#/lesson/' + L.day }); }
     const s = FR.story(a); if (!s) return notFound();
     setTop('Shadow · ' + s.title, '#/story/' + a);
     FR.runShadow({ el: main, lines: s.lines.map((l) => [l[0].replace(/^—\s*/, ''), l[1]]), title: s.title, sid: a, back: '#/story/' + a });
@@ -427,12 +430,12 @@
   function pageWriteList() {
     setTop('Writing', '#/practice'); const d = FR.curDay();
     main.innerHTML = `<div class="hero"><h1>Story and sentence writing</h1><p class="dim">Guided tasks. A live checklist tracks the structures you must use. After you submit you get an error scan and a model answer to compare and shadow.</p></div>
-      <div class="grid g2">${WRITING.map((w) => { const r = S().wr[w.id]; return `<a class="tile ${w.day <= d ? '' : ''} ${r ? 'done' : ''}" href="#/write/${w.id}"><div class="row between"><span class="k">Day ${w.day} · ~${w.words} words</span>${r ? '<span class="pill ok">done</span>' : ''}</div><div class="t">${esc(w.title)}</div><div class="s">${esc(w.prompt.slice(0, 90))}…</div></a>`; }).join('')}</div>`;
+      <div class="grid g2">${WRITING.map((w) => { const r = S().wr[w.id]; return `<a class="tile ${w.day <= d ? '' : ''} ${r ? 'done' : ''}" href="#/write/${w.id}"><div class="row between"><span class="k">${esc(FR.tname(w.day))} · ~${w.words} words</span>${r ? '<span class="pill ok">done</span>' : ''}</div><div class="t">${esc(w.title)}</div><div class="s">${esc(w.prompt.slice(0, 90))}…</div></a>`; }).join('')}</div>`;
   }
   function pageWrite(id) {
     const w = WRITING.find((x) => x.id === id); if (!w) return notFound();
     setTop(w.title, '#/write'); const st = S(), prev = st.wr[id];
-    main.innerHTML = `<div class="eyebrow">Day ${w.day} · aim for ${w.words}+ words</div><h1>${esc(w.title)}</h1>
+    main.innerHTML = `<div class="eyebrow">${esc(FR.tname(w.day))} · aim for ${w.words}+ words</div><h1>${esc(w.title)}</h1>
       <div class="card"><p style="margin-top:0">${esc(w.prompt)}</p><div class="row" style="gap:6px">${w.cues.map((c) => `<span class="pill">${esc(c)}</span>`).join('')}</div></div>
       <div class="card"><textarea id="txt" spellcheck="false" placeholder="Écris ici…" style="min-height:220px">${esc(prev ? prev.text : st['draft_' + id] || '')}</textarea>${FR.accBar()}
         <div class="row between" style="margin-top:10px"><span class="dim" id="wc"></span><button class="btn pri" id="sub">Check my text</button></div>
@@ -465,8 +468,8 @@
     setTop('Flashcards'); const d = FR.curDay(), decks = FR.allDecks();
     const totDue = decks.reduce((a, k) => a + FR.deckStats(k).due, 0);
     main.innerHTML = `<div class="hero"><div class="char-corner">${FR.CHAR.cat}</div><h1>Flashcards</h1><p class="dim">Spaced repetition: cards you know come back less often. Rate honestly. 15 new cards per session.</p></div>
-      <div class="row" style="margin-bottom:14px"><a class="btn pri" href="#/cards/all">${ICON.cards} Review all due (${totDue})</a><a class="btn" href="#/cards/d${d}">Today's deck</a></div>
-      <div class="card">${decks.map((k) => { const s = FR.deckStats(k); return `<div class="list-row"><div class="grow"><div class="row" style="gap:8px">${k.day ? `<span class="tag">day ${k.day}</span>` : '<span class="tag">verbs</span>'}<b style="font-weight:500">${esc(k.name)}</b></div><div class="dim" style="font-size:12.5px;margin-top:3px">${s.learned}/${s.total} learned · ${s.new} new${s.due ? ` · <span style="color:var(--gold)">${s.due} due</span>` : ''}</div><div class="progress ok" style="margin-top:6px;max-width:260px"><i style="width:${Math.round((s.learned / s.total) * 100)}%"></i></div></div><a class="btn sm ${k.day === d ? 'pri' : ''}" href="#/cards/${k.id}">Study</a></div>`; }).join('')}</div>`;
+      <div class="row" style="margin-bottom:14px"><a class="btn pri" href="#/cards/all">${ICON.cards} Review all due (${totDue})</a><a class="btn" href="#/cards/sp${d}">Current topic's 50 words</a></div>
+      <div class="card">${decks.map((k) => { const s = FR.deckStats(k); return `<div class="list-row"><div class="grow"><div class="row" style="gap:8px">${k.expr ? '<span class="tag">expressions</span>' : k.speak ? '<span class="tag">50 words</span>' : k.day ? `<span class="tag">topic ${k.day}</span>` : '<span class="tag">verbs</span>'}<b style="font-weight:500">${esc(k.name)}</b></div><div class="dim" style="font-size:12.5px;margin-top:3px">${s.learned}/${s.total} learned · ${s.new} new${s.due ? ` · <span style="color:var(--gold)">${s.due} due</span>` : ''}</div><div class="progress ok" style="margin-top:6px;max-width:260px"><i style="width:${Math.round((s.learned / s.total) * 100)}%"></i></div></div><a class="btn sm ${k.day === d ? 'pri' : ''}" href="#/cards/${k.id}">Study</a></div>`; }).join('')}</div>`;
   }
   function pageDeck(id, q) {
     if (id === 'all') { const cards = []; FR.allDecks().forEach((k) => k.cards.forEach((c) => { if (S().srs[c.id] && S().srs[c.id].due <= Date.now()) cards.push(c); })); setTop('All due cards', '#/cards'); return FR.runCards({ el: main, deck: { id: 'all', name: 'All due cards', cards }, newMax: 0 }); }
@@ -476,15 +479,15 @@
 
   /* ======================= MOCKS ======================= */
   const MOCKS = {
-    a1: { title: 'Assessment 1 (A1)', desc: 'Grammar 20 · reading · listening · dictation. About 35 min.', upto: 7, g: 20, read: 's6', listen: 's7', dict: 4, write: 'w5' },
-    a2: { title: 'Mid-course evaluation', desc: 'Grammar 25 · reading · listening · dictation. About 45 min.', upto: 11, g: 25, read: 's10', listen: 's9', dict: 4, write: 'w7', focus: 8 },
-    a3: { title: 'Final A2 mock exam', desc: 'Grammar 30 · B1 reading · listening · dictation · story order. About 60 min.', upto: 19, g: 30, read: 's20', listen: 's13', dict: 5, seq: 's16', write: 'w14', focus: 9 }
+    a1: { title: 'Checkpoint 1 (A1)', desc: 'Covers topics 1 to 7. Grammar 20 · reading · listening · dictation. About 35 min.', upto: 7, g: 20, read: 's6', listen: 's7', dict: 4, write: 'w5' },
+    a2: { title: 'Checkpoint 2 (A2)', desc: 'Covers topics 1 to 11. Grammar 25 · reading · listening · dictation. About 45 min.', upto: 11, g: 25, read: 's10', listen: 's9', dict: 4, write: 'w7', focus: 8 },
+    a3: { title: 'Final A2 mock exam', desc: 'Covers all topics. Grammar 30 · B1 reading · listening · dictation · story order. About 60 min.', upto: 19, g: 30, read: 's20', listen: 's13', dict: 5, seq: 's16', write: 'w14', focus: 9 }
   };
   FR.MOCKS = MOCKS;
   function pageMock(id) {
     const M = MOCKS[id]; if (!M) return notFound();
     setTop(M.title, '#/practice'); const prev = S().mocks[id];
-    main.innerHTML = `<div class="eyebrow">Covers days 1–${M.upto}</div><h1>${esc(M.title)}</h1>
+    main.innerHTML = `<div class="eyebrow">Covers topics 1–${M.upto}</div><h1>${esc(M.title)}</h1>
       <div class="card"><h4>Sections</h4><ol style="padding-left:1.2em;margin:0"><li>Grammar and vocabulary: ${M.g} mixed questions</li><li>Reading: one text with questions (text visible)</li><li>Listening: one recording, no text</li><li>Dictation: ${M.dict} sentences</li>${M.seq ? '<li>Story order</li>' : ''}<li>After scoring: a writing task and a speaking task</li></ol>
       <p class="dim" style="margin-bottom:0">Do it in one sitting. No notes. The result gives a gap report by lesson.</p>${prev ? `<p>Best: <b>${prev.best}%</b> · last: ${prev.last}%</p>` : ''}</div>
       <button class="btn pri block" id="go">Start</button>`;
@@ -511,7 +514,7 @@
 
   /* ======================= 50 WORDS A DAY ======================= */
   function wordsRec(d) { const st = S(); st.words = st.words || {}; return (st.words[d] = st.words[d] || {}); }
-  function wordsCredit(d, kind) { const cur = FR.curDay(); if (+d === cur && kind !== 'revise') FR.markBlock('words'); else if (+d < cur) FR.markBlock('revise'); }
+  function wordsCredit(d, kind) { if (kind === 'revise') FR.markBlock('revise'); else FR.markBlock('words'); }
   function pageWords(d, mode) {
     d = +d; const t = FR.speak(d), dk = FR.deck('sp' + d); if (!t || !dk) return notFound();
     const rec = wordsRec(d), cur = FR.curDay();
@@ -523,21 +526,21 @@
       setTop('Word test · ' + t.title, '#/words/' + d);
       const cards = dk.cards, pick = sample(cards, Math.min(20, cards.length));
       const items = pick.map((c, i) => { const toEn = i % 2 === 0; const others = sample(cards.filter((x) => x.id !== c.id), 3); return { id: 'W-' + c.id + (toEn ? '-e' : '-f'), t: 'mcq', q: toEn ? esc(c.fr) : esc(c.en), opts: [toEn ? c.en : c.fr].concat(others.map((o) => (toEn ? o.en : o.fr))), a: toEn ? c.en : c.fr, why: `<b>${esc(c.fr)}</b> = ${esc(c.en)}`, label: toEn ? 'What does it mean?' : 'Say it in French', src: { words: d } }; });
-      return FR.runSet({ el: main, items, title: 'Word test · Day ' + d, mode: 'words', onResult: (r) => { if (r.quit) return; rec.test = Math.max(rec.test || 0, r.pct); if (r.pct >= 70) wordsCredit(d, d < cur ? 'revise' : 'learn'); FR.save(true); }, onQuit: () => { location.hash = '#/words/' + d; } });
+      return FR.runSet({ el: main, items, title: 'Word test · ' + t.title, mode: 'words', onResult: (r) => { if (r.quit) return; const wasLearned = !!rec.learned; rec.test = Math.max(rec.test || 0, r.pct); if (r.pct >= 70) { if (wasLearned && d !== cur) { rec.revised = Date.now(); wordsCredit(d, 'revise'); } else { rec.learned = rec.learned || Date.now(); wordsCredit(d, 'learn'); } } FR.save(true); }, onQuit: () => { location.hash = '#/words/' + d; } });
     }
-    setTop('50 words · Day ' + d, '#/words');
+    setTop('50 words · ' + t.title, '#/words');
     const st = FR.deckStats(dk);
-    main.innerHTML = `<div class="eyebrow">Day ${d} · ${esc(t.lvl)} · ${d === cur ? 'today\'s words' : d === cur - 1 ? 'revise today' : 'words'}</div><h1>${esc(t.title)}</h1>
+    main.innerHTML = `<div class="eyebrow">${esc(FR.tname(d))} · ${esc(t.lvl)}${d === cur ? ' · current topic' : FR.reviseTopic() === d ? ' · to revise' : ''}</div><h1>${esc(t.title)}</h1>
       <div class="card"><div class="row between"><div class="dim" style="font-size:13.5px">${dk.cards.length} words · learned ${st.learned}/${st.total}${rec.test ? ' · best test ' + rec.test + '%' : ''}${rec.learned ? ' · studied ✓' : ''}${rec.revised ? ' · revised ✓' : ''}</div></div>
-        <div class="row" style="margin-top:10px"><a class="btn pri" href="#/words/${d}/${d < cur ? 'revise' : 'learn'}">${ICON.cards} ${d < cur ? 'Revise all 50' : 'Study all 50'}</a><a class="btn" href="#/words/${d}/quiz">Quick test (20)</a><button class="btn ghost" id="playall">${ICON.play} Listen to all</button></div>
-        <p class="dim" style="font-size:12.5px;margin:10px 0 0">Go through every card once (or score 70%+ on the test) to finish this topic. Tomorrow these same 50 come back for revision.</p></div>
+        <div class="row" style="margin-top:10px"><a class="btn pri" href="#/words/${d}/${rec.learned && d !== cur ? 'revise' : 'learn'}">${ICON.cards} ${rec.learned && d !== cur ? 'Revise all 50' : 'Study all 50'}</a><a class="btn" href="#/words/${d}/quiz">Quick test (20)</a><button class="btn ghost" id="playall">${ICON.play} Listen to all</button></div>
+        <p class="dim" style="font-size:12.5px;margin:10px 0 0">Go through every card once (or score 70%+ on the test) to finish this list. Next session, these same 50 come back for revision.</p></div>
       <div class="card tight">${dk.cards.map((c, i) => `<div class="list-row"><span class="tag">${i + 1}</span><div class="grow"><span class="fr">${esc(c.fr)}</span><div class="dim" style="font-size:13px">${esc(c.en)}</div></div>${FR.sayBtn(c.fr.replace(/\(.*?\)/g, ''))}</div>`).join('')}</div>`;
     $('#playall').onclick = () => FR.playLines(dk.cards.map((c) => c.fr.replace(/\(.*?\)/g, '')), { gap: 700 });
   }
   function pageWordsList() {
-    setTop('50 words a day', '#/practice'); const cur = FR.curDay();
-    main.innerHTML = `<div class="hero"><div class="char-corner">${FR.CHAR.cat}</div><h1>50 words a day</h1><p class="dim">One topic per day, matched to the day's speaking topic. Learn today's 50, and revise yesterday's 50.</p></div>
-      <div class="grid g2">${FR.SPEAK.map((t) => { const r = (S().words || {})[t.day] || {}, stt = FR.deckStats(FR.deck('sp' + t.day)); return `<a class="tile ${t.day === cur ? 'today' : ''} ${r.learned && r.revised ? 'done' : ''}" href="#/words/${t.day}"><div class="row between"><span class="k">Day ${t.day}${t.day === cur ? ' · today' : t.day === cur - 1 ? ' · revise' : ''}</span><span class="pill ${r.revised ? 'ok' : ''}">${stt.learned}/${stt.total}</span></div><div class="t">${esc(t.title)}</div><div class="s">${r.learned ? 'studied ✓ ' : ''}${r.revised ? 'revised ✓' : ''}${!r.learned && !r.revised ? '50 words' : ''}</div></a>`; }).join('')}</div>`;
+    setTop('50 words per topic', '#/practice'); const cur = FR.curDay();
+    main.innerHTML = `<div class="hero"><div class="char-corner">${FR.CHAR.cat}</div><h1>50 words per topic</h1><p class="dim">Every grammar topic has a 50-word list on its theme. Learn a list, then revise the same 50 next session.</p></div>
+      <div class="grid g2">${FR.SPEAK.map((t) => { const r = (S().words || {})[t.day] || {}, stt = FR.deckStats(FR.deck('sp' + t.day)); return `<a class="tile ${t.day === cur ? 'today' : ''} ${r.learned && r.revised ? 'done' : ''}" href="#/words/${t.day}"><div class="row between"><span class="k">${esc(FR.tname(t.day))}${t.day === cur ? ' · current' : FR.reviseTopic() === t.day ? ' · revise' : ''}</span><span class="pill ${r.revised ? 'ok' : ''}">${stt.learned}/${stt.total}</span></div><div class="t">${esc(t.title)}</div><div class="s">${r.learned ? 'studied ✓ ' : ''}${r.revised ? 'revised ✓' : ''}${!r.learned && !r.revised ? '50 words' : ''}</div></a>`; }).join('')}</div>`;
   }
 
   /* ======================= EXPRESSIONS ======================= */
@@ -562,7 +565,7 @@
   function pageFiction() {
     setTop('Fiction', '#/practice'); const cur = FR.curDay();
     main.innerHTML = `<div class="hero"><div class="char-corner">${FR.CHAR.prof}</div><h1>Fiction</h1><p class="dim">Original short stories to read for pleasure, A2 to B1. Each has audio, line-by-line translation, a glossary, questions, shadowing and dictation.</p></div>
-      <div class="grid g2">${(window.FICTION || []).map((f) => { const r = S().st[f.id] || {}; return `<a class="tile ${r.quiz >= 80 ? 'done' : ''}" href="#/story/${f.id}"><div class="row between"><span class="k">${esc(f.genre)} · ${f.lvl}${f.day > cur ? ' · from day ' + f.day : ''}</span>${r.quiz != null ? `<span class="pill ${r.quiz >= 80 ? 'ok' : ''}">${r.quiz}%</span>` : ''}</div><div class="t">${esc(f.title)}</div><div class="s">${esc(f.focus)}</div></a>`; }).join('')}</div>`;
+      <div class="grid g2">${(window.FICTION || []).map((f) => { const r = S().st[f.id] || {}; return `<a class="tile ${r.quiz >= 80 ? 'done' : ''}" href="#/story/${f.id}"><div class="row between"><span class="k">${esc(f.genre)} · ${f.lvl}${f.day > cur ? ' · best after: ' + esc(FR.tname(f.day)) : ''}</span>${r.quiz != null ? `<span class="pill ${r.quiz >= 80 ? 'ok' : ''}">${r.quiz}%</span>` : ''}</div><div class="t">${esc(f.title)}</div><div class="s">${esc(f.focus)}</div></a>`; }).join('')}</div>`;
   }
 
   /* ======================= DASHBOARD ======================= */
@@ -586,12 +589,12 @@
     const spoke = Object.values(st.sp || {}).reduce((a, x) => a + (x.q || 0), 0), chats = Object.values(st.chat || {}).reduce((a, x) => a + (x.turns || 0), 0);
     const tile = (v, l) => `<div class="card tight stat"><b>${v}</b><span>${l}</span></div>`;
     main.innerHTML = `<div class="hero"><div class="char-corner">${FR.CHAR.student}</div><h1>Dashboard</h1><p class="dim">Progress is counted in topics finished per day, not hours.</p></div>
-      <div class="grid g3">${tile(FR.topicsOn(FR.todayKey()), 'topics today')}${tile(totalTopics, 'topics finished, all time')}${tile(FR.streak(), 'day streak')}${tile(learnedWords + ' / ' + spDecks.length * 50, 'topic words learned')}${tile(c + w ? Math.round((c / (c + w)) * 100) + '%' : '–', 'accuracy · ' + (c + w) + ' answers')}${tile(FR.fmtMin(FR.totalSec()), 'active time')}</div>
+      <div class="grid g3">${tile(FR.topicsOn(FR.todayKey()), 'topics today')}${tile(totalTopics, 'topics finished, all time')}${tile(FR.streak(), 'day streak')}${tile(learnedWords + ' / ' + spDecks.length * 50, 'words learned')}${tile(c + w ? Math.round((c / (c + w)) * 100) + '%' : '–', 'accuracy · ' + (c + w) + ' answers')}${tile(FR.fmtMin(FR.totalSec()), 'active time')}</div>
       <div class="card"><h3 style="margin-top:0">Topics finished per day</h3>${bars(topicsSeries, { min: 4 })}</div>
       <div class="card"><h3 style="margin-top:0">Active minutes per day</h3>${bars(minSeries, { min: 30 })}<p class="dim" style="font-size:12.5px;margin-bottom:0">Daily target: ${st.target || 60} min. Counted only while you are actively using the app.</p></div>
-      <div class="card"><h3 style="margin-top:0">Lesson mastery</h3>
+      <div class="card"><h3 style="margin-top:0">Topic mastery</h3>
         <div class="grid g3" style="margin-bottom:10px">${FR.MASTERY.map((m, i) => `<div class="stat"><b>${mastery[i]}</b><span>${m}</span></div>`).join('')}</div>
-        ${LESSONS.map((L) => { const r = st.les[L.day] || {}; const b = r.best || 0; return `<a class="row" href="#/lesson/${L.day}/practice" style="gap:10px;margin:6px 0;color:var(--tx);flex-wrap:nowrap"><span class="tag" style="flex:none">D${L.day}</span><div class="progress ${b >= 80 ? 'ok' : ''}" style="flex:1"><i style="width:${b}%"></i></div><span class="dim" style="font-size:12px;width:36px;text-align:right">${b ? b + '%' : '–'}</span>${FR.masteryDots(FR.mastery(L.day))}</a>`; }).join('')}</div>
+        ${LESSONS.map((L) => { const r = st.les[L.day] || {}; const b = r.best || 0; return `<a class="row" href="#/lesson/${L.day}/practice" style="gap:10px;margin:6px 0;color:var(--tx);flex-wrap:nowrap"><span style="flex:none;width:44%;font-size:12.5px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(FR.tname(L.day))}</span><div class="progress ${b >= 80 ? 'ok' : ''}" style="flex:1"><i style="width:${b}%"></i></div><span class="dim" style="font-size:12px;width:36px;text-align:right">${b ? b + '%' : '–'}</span>${FR.masteryDots(FR.mastery(L.day))}</a>`; }).join('')}</div>
       <div class="grid g3">${tile(spoke, 'speaking answers recorded')}${tile(chats, 'chat turns with AI partner')}${tile(storiesRead + ' / ' + STORIES.filter((s) => !s.fiction).length, 'stories read')}${tile(ficRead + ' / ' + (window.FICTION || []).length, 'fiction read')}${tile(Object.keys(st.wr).length, 'texts written')}${tile(Object.entries(st.mocks).map(([k, m]) => m.best + '%').join(' · ') || '–', 'test scores')}</div>`;
   }
 
@@ -613,9 +616,9 @@
     const st = S(); st.chat = st.chat || {}; const cur = FR.curDay(), cl = FR.cloud.get();
     if (!id) {
       setTop('AI chat partner', '#/practice');
-      main.innerHTML = `<div class="hero"><div class="char-corner">${FR.CHAR.student}</div><h1>AI chat partner</h1><p class="dim">Roleplay real situations in French. Your partner stays in character, speaks at your level (day ${cur}), and corrects your mistakes after each message.</p></div>
+      main.innerHTML = `<div class="hero"><div class="char-corner">${FR.CHAR.student}</div><h1>AI chat partner</h1><p class="dim">Roleplay real situations in French. Your partner stays in character, speaks at the level of your current topic (${esc(FR.tname(cur))}), and corrects your mistakes after each message.</p></div>
         ${cl ? '' : `<div class="card"><b>Sign in to use the chat.</b><p class="dim" style="margin-bottom:8px">The chat runs through your cloud account so nobody else can use it.</p><a class="btn pri sm" href="#/me">Sign in</a></div>`}
-        <div class="grid g2">${CHATS.map(([k, t, d, from]) => { const r = st.chat[k]; return `<a class="tile ${from <= cur ? '' : ''}" href="#/chat/${k}"><div class="row between"><span class="k">${from > cur ? 'best from day ' + from : 'ready'}</span>${r && r.turns ? `<span class="pill">${r.turns} turns</span>` : ''}</div><div class="t">${esc(t)}</div><div class="s">${esc(d)}</div></a>`; }).join('')}</div>`;
+        <div class="grid g2">${CHATS.map(([k, t, d, from]) => { const r = st.chat[k]; return `<a class="tile ${from <= cur ? '' : ''}" href="#/chat/${k}"><div class="row between"><span class="k">${from > cur ? 'best after: ' + esc(FR.tname(from)) : 'ready'}</span>${r && r.turns ? `<span class="pill">${r.turns} turns</span>` : ''}</div><div class="t">${esc(t)}</div><div class="s">${esc(d)}</div></a>`; }).join('')}</div>`;
       return;
     }
     const sc = CHATS.find((c) => c[0] === id); if (!sc) return notFound();
@@ -630,7 +633,7 @@
     }
     function draw() {
       const last = [...msgs].reverse().find((m) => m.role === 'assistant');
-      main.innerHTML = `<div class="chat-wrap"><div class="row between" style="margin-bottom:8px"><span class="dim" style="font-size:13px">${esc(sc[2])} · level: day ${cur}</span><div class="row" style="gap:6px"><button class="btn sm ghost" data-a="en">${showEn ? 'Hide' : 'Show'} English</button><button class="btn sm ghost" data-a="reset">New chat</button></div></div>
+      main.innerHTML = `<div class="chat-wrap"><div class="row between" style="margin-bottom:8px"><span class="dim" style="font-size:13px">${esc(sc[2])} · level: ${esc(FR.tname(cur))}</span><div class="row" style="gap:6px"><button class="btn sm ghost" data-a="en">${showEn ? 'Hide' : 'Show'} English</button><button class="btn sm ghost" data-a="reset">New chat</button></div></div>
         <div id="log" class="chat-log">${msgs.length ? msgs.map(bubble).join('') : FR.charCard('student', 'Écris ton premier message en français, ou appuie sur « Commencer » et ton partenaire ouvre la conversation.')}</div>
         ${last && last.sug ? `<div class="dim" style="font-size:13px;margin:6px 0">Idea: <button class="btn sm ghost" data-a="sug" style="font-family:var(--serif)">${esc(last.sug)}</button></div>` : ''}
         <div class="chat-input"><textarea id="msg" rows="2" placeholder="${msgs.length ? 'Réponds en français…' : 'Bonjour ! …'}" spellcheck="false"></textarea>
@@ -676,7 +679,7 @@
   /* ======================= MAPS ======================= */
   function pageMaps() {
     setTop('Concept maps', '#/practice');
-    main.innerHTML = `<div class="hero"><h1>Concept maps</h1><p class="dim">Every grammar topic as a tree. Tap a day to open its map.</p></div>${LESSONS.map((L) => `<details class="card tight"><summary style="cursor:pointer"><b>Day ${L.day}</b> · ${esc(L.title)}</summary>${renderMap(L.map)}<a class="btn sm" href="#/lesson/${L.day}">Open lesson</a></details>`).join('')}`;
+    main.innerHTML = `<div class="hero"><h1>Concept maps</h1><p class="dim">Every grammar topic as a tree. Tap a topic to open its map.</p></div>${LESSONS.map((L) => `<details class="card tight"><summary style="cursor:pointer"><b>${esc(FR.tname(L.day))}</b> · ${esc(L.title)}</summary>${renderMap(L.map)}<a class="btn sm" href="#/lesson/${L.day}">Open lesson</a></details>`).join('')}`;
     bindMap(main);
   }
 
@@ -693,10 +696,11 @@
       ${rankCard()}
       <div class="grid g3"><div class="card tight stat"><b>${FR.fmtMin(FR.totalSec())}</b><span>active time</span></div><div class="card tight stat"><b>${FR.streak()}</b><span>day streak</span></div><div class="card tight stat"><b>${cc + ww ? Math.round((cc / (cc + ww)) * 100) : 0}%</b><span>accuracy (${cc + ww})</span></div><div class="card tight stat"><b>${learned}</b><span>cards learned</span></div><div class="card tight stat"><b>${Object.keys(st.wr).length}</b><span>texts written</span></div><div class="card tight stat"><b>${st.mist.filter((i) => FR.EX[i]).length}</b><span>open mistakes</span></div></div>
       <div class="card"><h3 style="margin-top:0">Mastery tracker</h3><p class="dim" style="margin-top:0">0 not started · 1 introduced · 2 developing (&lt;80%) · 3 usable (80%+) · 4 retained (passed again on a later day)</p>
-        ${LESSONS.map((L) => { const m = FR.mastery(L.day), r = st.les[L.day], nr = FR.nextReview(L.day); return `<a class="list-row" href="#/lesson/${L.day}/practice" style="color:var(--tx)"><span class="tag">D${L.day}</span><div class="grow" style="font-size:14px">${esc(L.title)}<div class="dim" style="font-size:12px">${r && r.tries ? 'best ' + r.best + '% · ' + r.tries + ' tries' : 'no attempts'}${nr ? ' · retest ' + nr.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</div></div>${FR.masteryDots(m)}</a>`; }).join('')}</div>
+        ${LESSONS.map((L) => { const m = FR.mastery(L.day), r = st.les[L.day], nr = FR.nextReview(L.day); return `<a class="list-row" href="#/lesson/${L.day}/practice" style="color:var(--tx)"><div class="grow" style="font-size:14px"><b style="font-weight:500">${esc(FR.tname(L.day))}</b> · <span class="dim">${esc(L.title)}</span><div class="dim" style="font-size:12px">${r && r.tries ? 'best ' + r.best + '% · ' + r.tries + ' tries' : 'no attempts'}${nr ? ' · retest ' + nr.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</div></div>${FR.masteryDots(m)}</a>`; }).join('')}</div>
       <div class="card"><h3 style="margin-top:0">Tests</h3>${Object.entries(MOCKS).map(([k, M]) => `<div class="list-row"><div class="grow">${esc(M.title)}</div>${st.mocks[k] ? `<span class="pill ${st.mocks[k].best >= 80 ? 'ok' : st.mocks[k].best >= 60 ? 'gold' : 'bad'}">${st.mocks[k].best}%</span>` : '<span class="dim" style="font-size:13px">not taken</span>'}<a class="btn sm" href="#/mock/${k}">Open</a></div>`).join('')}</div>
       <div class="card"><h3 style="margin-top:0">Settings</h3>
-        <label>Day 1 of the program</label><input type="date" id="sd" value="${st.start}">
+        <label>Current topic</label><select id="sd">${FR.UNITS.map(([u, ns]) => `<optgroup label="${esc(u)}">${ns.map((n) => `<option value="${n}" ${n === FR.curDay() ? 'selected' : ''}>${esc(FR.tname(n))}</option>`).join('')}</optgroup>`).join('')}</select>
+        <label>Daily time</label><div class="seg">${FR.TARGETS.map((m) => `<button data-tg="${m}" class="${(st.target || 60) === m ? 'on' : ''}">${m < 60 ? m + 'm' : m / 60 + 'h'}</button>`).join('')}</div>
         <label>Speech speed: <b id="rv">${st.rate}×</b></label><input type="range" id="rate" min="0.6" max="1.1" step="0.05" value="${st.rate}" style="width:100%">
         <label>French voice ${voices.length ? '' : '(none found: your device will use its default)'}</label><select id="voice"><option value="">Automatic (best fr-FR)</option>${voices.map((v) => `<option ${v.name === st.voice ? 'selected' : ''} value="${esc(v.name)}">${esc(v.name)} · ${esc(v.lang)}</option>`).join('')}</select>
         <div class="row" style="margin-top:8px"><button class="btn sm" id="tv">${ICON.spk} Test voice</button></div>
@@ -705,10 +709,11 @@
       <div class="card"><h3 style="margin-top:0">Data</h3><p class="dim" style="margin-top:0">Save code: copy your progress to paste on another device without an account.</p>
         ${FR.getBackup() ? `<p class="dim" style="font-size:13px">Safety backup from ${new Date(FR.getBackup().at).toLocaleString()} (${esc(FR.getBackup().why)}). A backup is taken automatically before any sync merge, code load or reset.</p>` : ''}
         <div class="row"><button class="btn sm" id="cp">Copy save code</button>${FR.getBackup() ? '<button class="btn sm" id="rb">Restore backup</button>' : ''}<button class="btn sm" id="ld">Load a save code</button><button class="btn sm ghost" id="rs" style="color:var(--bad)">Reset this device</button></div></div>
-      <p class="dim" style="font-size:12px;text-align:center">Built for the 20-day A1 → A2 → B1 plan · 3 hours a day.</p>`;
+      <p class="dim" style="font-size:12px;text-align:center">${LESSONS.length} topics · A1 → A2 → B1 · at your own pace.</p>`;
     bindAuth(false);
     if (c) { $('#sync').onclick = async () => { $('#sync').textContent = 'Syncing…'; const ok = await FR.cloud.sync(); FR.toast(ok ? 'Synced.' : 'Sync failed.', ok ? 'ok' : 'bad'); pageMe(); }; $('#out').onclick = async () => { await FR.cloud.logout(); topRight(); pageMe(); }; }
-    $('#sd').onchange = (e) => { if (e.target.value) { st.start = e.target.value; FR.save(true); FR.toast('Start date updated.'); } };
+    $('#sd').onchange = (e) => { FR.setTopic(e.target.value); FR.toast('Current topic updated.'); };
+    $$('[data-tg]', main).forEach((b) => (b.onclick = () => { st.target = +b.dataset.tg; FR.save(); pageMe(); }));
     $('#rate').oninput = (e) => { st.rate = +e.target.value; $('#rv').textContent = st.rate + '×'; }; $('#rate').onchange = () => FR.save();
     $('#voice').onchange = (e) => { st.voice = e.target.value; FR.save(); FR.tts.say('Bonjour, je suis votre voix française.'); };
     $('#tv').onclick = () => FR.tts.say('Bonjour ! Aujourd\'hui, nous allons pratiquer le passé composé.');
@@ -750,7 +755,7 @@
     setTop('Français A2 → B1');
     $('#tabs').style.display = 'none';
     main.innerHTML = `<div class="welcome"><div class="row" style="gap:6px;align-items:flex-end;margin-bottom:6px"><div style="width:84px">${FR.CHAR.student}</div><div style="width:70px">${FR.CHAR.cat}</div><div style="width:84px;margin-left:auto">${FR.CHAR.prof}</div></div><div class="big">L'Académie<br><em>de français</em></div>
-      <p class="dim">A 20-day, 3-hours-a-day plan from A1 basics to a strong A2, with the bridge into B1. Grammar with audio, concept maps, quizzes, flashcards, stories, listening, shadowing, dictation and writing.</p>
+      <p class="dim">${LESSONS.length} topics from A1 basics to a strong A2, with the bridge into B1, at your own pace. Grammar with audio, concept maps, quizzes, flashcards, stories, listening, shadowing, dictation and writing.</p>
       <div class="card">${authForm(true)}</div>
       <button class="btn ghost block" id="skip">Continue without an account</button>
       <p class="dim" style="font-size:12.5px;text-align:center">Without an account, progress stays in this browser. You can sign in later from Me.</p></div>`;

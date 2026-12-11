@@ -101,18 +101,18 @@
   const mb = FR.markBlock;
   FR.markBlock = (k) => {
     k = FR.blockKey(k);
-    const r = FR.dayRec(FR.curDay()); const was = !!r.blocks[k]; mb(k);
-    if (!was && r.blocks[k]) {
+    const tk = FR.todayKey(), S = FR.S(); const was = (S.topics[tk] || []).includes(k); mb(k);
+    if (!was && (S.topics[tk] || []).includes(k)) {
       FR.addPts(15);
-      const plan = FR.planned(), all = plan.every((b) => r.blocks[b.k]), inPlan = plan.some((b) => b.k === k);
-      if (all && inPlan && !r.planDone) { r.planDone = true; FR.addPts(50); FR.save(); setTimeout(() => FR.celebrate(3, 'Today\'s plan complete', plan.length + ' topics finished. +50 points'), 400); }
+      const done = S.topics[tk] || [], plan = FR.planned(), all = plan.every((b) => done.includes(b.k)), inPlan = plan.some((b) => b.k === k);
+      if (all && inPlan && S.planDoneOn !== tk) { S.planDoneOn = tk; FR.addPts(50); FR.save(); setTimeout(() => FR.celebrate(3, 'Today\'s plan complete', plan.length + ' topics finished. +50 points'), 400); }
       else setTimeout(() => FR.celebrate(2, 'Topic finished', esc(FR.BLOCKS.find((b) => b.k === k).t) + ' · +15 points'), 200);
     }
   };
   const lr = FR.lessonResult;
   FR.lessonResult = (d, pct) => {
     const m0 = FR.mastery(d); lr(d, pct); const m1 = FR.mastery(d);
-    if (m1 > m0 && m1 >= 3) { FR.addPts(m1 === 4 ? 40 : 25); setTimeout(() => FR.celebrate(m1 === 4 ? 3 : 2, 'Day ' + d + ': ' + FR.MASTERY[m1], m1 === 4 ? 'Retained after a later retest' : '80%+ reached'), 900); }
+    if (m1 > m0 && m1 >= 3) { FR.addPts(m1 === 4 ? 40 : 25); setTimeout(() => FR.celebrate(m1 === 4 ? 3 : 2, esc(FR.tname(d)) + ': ' + FR.MASTERY[m1], m1 === 4 ? 'Retained after a later retest' : '80%+ reached'), 900); }
   };
   FR.onSetDone = (r, title) => {
     if (r.quit || r.n < 3) return;

@@ -1,6 +1,8 @@
 # Français A1 → A2 → B1
 
-A 20-day, 3-hours-a-day French program as a static web app. No build step.
+A topic-based French course (20 grammar topics in 7 units, A1 → B1) as a static web app, done at your own pace. No build step.
+
+Topics keep their internal number (1–20) so saved progress stays attached; there is no start date or calendar day. `S.cur` is the topic you chose, otherwise the first topic below 80%.
 
 - 20 lessons (sounds and basics → present → futur proche → passé composé → imparfait → pronouns → futur → conditionnel), each with a concept page with audio, a concept map and ~20 exercises (MCQ, fill-ups, sentence building, translation)
 - 20 graded stories (A1 to B1) with reading, listening-only mode, questions, shadowing, dictation and sentence ordering

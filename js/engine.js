@@ -130,7 +130,7 @@
       const isFr = ex.t !== 'mcq' || /[a-zàâçéèêëîïôûùœ]/i.test(best || '');
       const showAns = ex.t !== 'seq' && (r.score < 1 || ex.t === 'write' || ex.t === 'order' || ex.t === 'dict');
       const others = ex.t === 'write' && ex.a.length > 1 ? `<div class="dim" style="font-size:.88em">Also accepted: ${ex.a.filter((x) => x !== best).map(esc).join(' · ')}</div>` : '';
-      const lessonLink = ex.src && ex.src.lesson && opt.mode !== 'lesson' ? `<a href="#/lesson/${ex.src.lesson}" class="dim" style="font-size:.88em">Review Day ${ex.src.lesson} concept →</a>` : '';
+      const lessonLink = ex.src && ex.src.lesson && opt.mode !== 'lesson' ? `<a href="#/lesson/${ex.src.lesson}" class="dim" style="font-size:.88em">Review the concept: ${esc(FR.tname(ex.src.lesson))} →</a>` : '';
       el.querySelector('#fb').innerHTML = `<div class="feedback ${cls}"><div class="verdict">${verdict}</div>
         ${showAns && best ? `<div class="ans">${esc(ex.conj ? ex.show : best)} ${isFr && ex.t !== 'mcq' ? sayBtn(ex.conj ? ex.show : best) : ''}</div>` : ''}${extra}${others}
         ${ex.why ? `<div class="why">${ex.why}</div>` : ''}${lessonLink}
@@ -156,7 +156,7 @@
       const secHtml = Object.keys(secs).length ? `<div class="grid g3" style="margin:16px 0">${Object.entries(secs).map(([k, [a, b]]) => `<div class="card tight stat"><b>${Math.round((a / b) * 100)}%</b><span>${esc(k)} · ${a}/${b}</span></div>`).join('')}</div>` : '';
       const gaps = {};
       wrong.forEach((r) => { if (r.ex.src && r.ex.src.lesson) gaps[r.ex.src.lesson] = (gaps[r.ex.src.lesson] || 0) + 1; });
-      const gapHtml = Object.keys(gaps).length ? `<div class="card"><h4>Gap report</h4>${Object.entries(gaps).sort((a, b) => b[1] - a[1]).map(([d, c]) => `<div class="list-row"><div class="grow"><b>Day ${d}</b> · ${esc(FR.lesson(d).title)}</div><span class="pill bad">${c} error${c > 1 ? 's' : ''}</span><a class="btn sm" href="#/lesson/${d}">Review</a></div>`).join('')}</div>` : '';
+      const gapHtml = Object.keys(gaps).length ? `<div class="card"><h4>Gap report</h4>${Object.entries(gaps).sort((a, b) => b[1] - a[1]).map(([d, c]) => `<div class="list-row"><div class="grow"><b>${esc(FR.tname(d))}</b> · ${esc(FR.lesson(d).title)}</div><span class="pill bad">${c} error${c > 1 ? 's' : ''}</span><a class="btn sm" href="#/lesson/${d}">Review</a></div>`).join('')}</div>` : '';
       const verdict = pct >= 90 ? 'Strong. This is independent-level accuracy.' : pct >= 80 ? 'Pass. Retest in a few days to lock it in.' : pct >= 60 ? 'Developing. Re-read the concept, then retry your mistakes.' : 'Not yet. Go back to the concept and the examples before retrying.';
       el.innerHTML = `<div class="ex-wrap">
         <div class="card" style="text-align:center;padding:28px 18px"><div class="eyebrow">${esc(opt.title || 'Results')}</div><div class="sum-big">${pct}%</div><div class="dim" style="margin-top:6px">${total % 1 ? total.toFixed(1) : total} / ${n} ${quit ? '(stopped early)' : ''}</div><p style="margin:12px 0 0">${verdict}</p></div>
