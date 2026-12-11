@@ -24,6 +24,10 @@ Topics keep their internal number (1–20) so saved progress stays attached; the
 - `js/verbs2.js`: builds full conjugations from French verb families (spelling-change -ER, partir/ouvrir/venir/tenir types, -duire, -indre, -aître, prendre/mettre/faire/écrire/lire families, expressions like "avoir peur") and adds the imperative. Hand-written verbs in `verbs.js` take priority.
 - Tenses unlock by topic: présent (1), impératif + futur proche (8), passé composé (9), imparfait (12), futur simple (17), conditionnel (18).
 
+## Installable app (v9)
+- `manifest.webmanifest` + `icons/` + `sw.js`: installs to the home screen (Android: Install button / Chrome menu; iPhone: Safari → Share → Add to Home Screen), runs full screen, works offline.
+- The service worker caches the app shell only. Pages are network-first so updates arrive; assets are cache-first with background refresh. Supabase calls are never cached. Bump `VERSION` in `sw.js` together with the `?v=` numbers in `index.html` on each release.
+
 ## Saving
 Progress saves in the browser (`fr-prep-v1`). Optional cloud save uses the same name + password pattern as Ctrl+Alt+Harsh: Supabase tables `fr_players` / `fr_sessions` (RLS on, no policies) reached only through the `fr_register`, `fr_login`, `fr_load`, `fr_save`, `fr_logout` functions. The key in `js/core.js` is a publishable key.
 

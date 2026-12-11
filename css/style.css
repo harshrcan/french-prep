@@ -325,3 +325,10 @@ td .fr { font-size: 1em; }
 .fr.tap, td .fr { cursor: pointer; } .fr.tap:hover { color: var(--gold); } .conj .l:hover { color: var(--gold); }
 
 @media (max-width: 420px) { .hide-sm { display: none; } }
+
+/* installed-app polish */
+html { -webkit-text-size-adjust: 100%; }
+body { overscroll-behavior-y: none; }
+.standalone #top { padding-top: max(env(safe-area-inset-top), 8px); }
+button, a, .tile, .opt, .chip { touch-action: manipulation; }
+@media (max-width: 899px) { input, textarea, select { font-size: 16px !important; } }

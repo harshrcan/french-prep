@@ -740,11 +740,13 @@
         <div class="row" style="margin-top:8px"><button class="btn sm" id="tv">${ICON.spk} Test voice</button></div>
         <label>Text size</label><div class="seg">${[15, 16, 17, 18].map((f) => `<button data-f="${f}" class="${st.font === f ? 'on' : ''}">${f}</button>`).join('')}</div>
         <label style="display:flex;gap:10px;align-items:center;margin-top:14px"><input type="checkbox" id="as" ${st.autoSay !== false ? 'checked' : ''}> Auto-play audio on flashcards</label></div>
+      <div class="card"><h3 style="margin-top:0">App</h3>${FR.pwa && FR.pwa.standalone() ? '<p class="dim" style="margin:0">Running as an installed app. Progress is shared with the website version when you sign in to cloud save.</p>' : `<p class="dim" style="margin-top:0">Install it on your phone: full screen, works offline, opens from your home screen. Your progress stays.</p><button class="btn pri" id="inst">Install the app</button>`}</div>
       <div class="card"><h3 style="margin-top:0">Data</h3><p class="dim" style="margin-top:0">Save code: copy your progress to paste on another device without an account.</p>
         ${FR.getBackup() ? `<p class="dim" style="font-size:13px">Safety backup from ${new Date(FR.getBackup().at).toLocaleString()} (${esc(FR.getBackup().why)}). A backup is taken automatically before any sync merge, code load or reset.</p>` : ''}
         <div class="row"><button class="btn sm" id="cp">Copy save code</button>${FR.getBackup() ? '<button class="btn sm" id="rb">Restore backup</button>' : ''}<button class="btn sm" id="ld">Load a save code</button><button class="btn sm ghost" id="rs" style="color:var(--bad)">Reset this device</button></div></div>
       <p class="dim" style="font-size:12px;text-align:center">${LESSONS.length} topics · A1 → A2 → B1 · at your own pace.</p>`;
     bindAuth(false);
+    const ib = $('#inst'); if (ib) ib.onclick = () => FR.install();
     if (c) { $('#sync').onclick = async () => { $('#sync').textContent = 'Syncing…'; const ok = await FR.cloud.sync(); FR.toast(ok ? 'Synced.' : 'Sync failed.', ok ? 'ok' : 'bad'); pageMe(); }; $('#out').onclick = async () => { await FR.cloud.logout(); topRight(); pageMe(); }; }
     $('#sd').onchange = (e) => { FR.setTopic(e.target.value); FR.toast('Current topic updated.'); };
     $$('[data-tg]', main).forEach((b) => (b.onclick = () => { st.target = +b.dataset.tg; FR.save(); pageMe(); }));
