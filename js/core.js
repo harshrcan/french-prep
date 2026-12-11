@@ -49,7 +49,7 @@
 
   /* ---------- state ---------- */
   const SAVE_KEY = 'fr-prep-v1';
-  const fresh = () => ({ v: 1, idv: 2, pts: 0, savedAt: 0, start: '2026-11-11', rate: 0.9, voice: '', font: 16, welcomed: false, ex: {}, les: {}, srs: {}, days: {}, st: {}, wr: {}, mocks: {}, mist: [], log: {}, drill: { c: 0, n: 0 }, target: 60, topics: {}, words: {}, chat: {}, expr: {} });
+  const fresh = () => ({ v: 1, idv: 2, pts: 0, savedAt: 0, start: '2026-11-11', rate: 0.9, voice: '', font: 16, welcomed: false, ex: {}, les: {}, srs: {}, days: {}, st: {}, wr: {}, mocks: {}, mist: [], log: {}, drill: { c: 0, n: 0 }, target: 60, topics: {}, words: {}, chat: {}, expr: {}, vb: {} });
   function load() { try { const o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return o && o.v ? o : null; } catch (e) { return null; } }
   let S = load() || fresh(); // raw save; normalized by FR.adopt once content ids are known (below)
   FR.S = () => S;
@@ -82,6 +82,7 @@
   FR.BLOCKS = [
     { k: 'grammar', t: 'Grammar lesson', m: 25, core: true },
     { k: 'words', t: "Today's 50 words", m: 15, core: true },
+    { k: 'verbs', t: '50 verbs of this topic', m: 15, core: true },
     { k: 'revise', t: "Revise yesterday's 50 words", m: 10, core: true },
     { k: 'speaking', t: 'Speaking topic', m: 10, core: true },
     { k: 'story', t: 'Story: read or listen', m: 15 },
@@ -224,8 +225,10 @@
   /* ---------- native expressions ---------- */
   FR.EXPR = (window.EXPRESSIONS || []).map((c) => ({ id: c.id, title: c.title, items: String(c.lines).trim().split('\n').map((l) => { const [fr, en, ex, reg] = l.split('|').map((x) => (x || '').trim()); return { id: 'x-' + fh(fr), fr, en, ex, reg }; }) }));
   FR.EXPR_DECKS = {}; FR.EXPR.forEach((c) => { FR.EXPR_DECKS['ex-' + c.id] = { id: 'ex-' + c.id, name: 'Expressions: ' + c.title, day: 0, expr: true, cards: c.items.map((it) => ({ id: it.id, fr: it.fr, en: it.en })) }; });
-  FR.deck = (id) => (id === 'verbs' ? FR.VERB_DECK : DECKS[id] || FR.SPEAK_DECKS[id] || FR.EXPR_DECKS[id]);
-  FR.allDecks = () => Object.values(DECKS).concat(Object.values(FR.SPEAK_DECKS), Object.values(FR.EXPR_DECKS), [FR.VERB_DECK]);
+  FR.VB_DECKS = {};
+  Object.entries(window.VB50 || {}).forEach(([n, vs]) => { FR.VB_DECKS['vb' + n] = { id: 'vb' + n, name: '50 verbs: ' + (window.FR.TOPIC_NAMES ? FR.TOPIC_NAMES[n] : 'topic ' + n), day: +n, verbs50: true, cards: vs.map((v) => ({ id: 'vb-' + fh(v.i), fr: v.i, en: (v.e || '') + ' · p.p. ' + CONJ.participle(v.tail ? v.head : v) + (v.tail ? ' ' + v.tail : '') + ' (' + CONJ.aux(v.tail ? v.head : v) + ')' })) }; });
+  FR.deck = (id) => (id === 'verbs' ? FR.VERB_DECK : FR.VB_DECKS[id] ? FR.VB_DECKS[id] : DECKS[id] || FR.SPEAK_DECKS[id] || FR.EXPR_DECKS[id]);
+  FR.allDecks = () => Object.values(DECKS).concat(Object.values(FR.SPEAK_DECKS), Object.values(FR.EXPR_DECKS), Object.values(FR.VB_DECKS), [FR.VERB_DECK]);
   FR.cardDue = (c) => { const r = S.srs[c.id]; return !r || r.due <= Date.now(); };
   FR.deckStats = (d) => { let n = 0, due = 0, learned = 0; d.cards.forEach((c) => { const r = S.srs[c.id]; if (!r) n++; else { if (r.due <= Date.now()) due++; if (r.b >= 3) learned++; } }); return { new: n, due, learned, total: d.cards.length }; };
   FR.rate = (c, g) => { // g: 0 again, 1 hard, 2 good, 3 easy
@@ -342,6 +345,7 @@
     o.words = {}; keys(A.words, B.words).forEach((k) => { o.words[k] = Object.assign({}, (A.words || {})[k], (B.words || {})[k]); });
     o.expr = {}; keys(A.expr, B.expr).forEach((k) => { o.expr[k] = Math.max((A.expr || {})[k] || 0, (B.expr || {})[k] || 0); });
     o.chat = {}; keys(A.chat, B.chat).forEach((k) => { const a = (A.chat || {})[k], b = (B.chat || {})[k]; o.chat[k] = !a || !b ? (a || b) : ((b.at || 0) > (a.at || 0) ? b : a); o.chat[k] = Object.assign({}, o.chat[k], { turns: Math.max((a && a.turns) || 0, (b && b.turns) || 0) }); });
+    o.vb = {}; keys(A.vb, B.vb).forEach((k) => { const a = (A.vb || {})[k] || {}, b = (B.vb || {})[k] || {}; o.vb[k] = { test: Math.max(a.test || 0, b.test || 0), drill: Math.max(a.drill || 0, b.drill || 0), cards: a.cards || b.cards }; });
     o.mist = newer.mist || [];
     o.welcomed = true; o.idv = 2; o.savedAt = Date.now();
     return o;
@@ -349,13 +353,19 @@
   S = FR.adopt(S); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage blocked */ }
 
   /* ---------- verb drill helpers ---------- */
-  FR.TENSE_DAY = { present: 1, futurproche: 8, pc: 9, imparfait: 12, futur: 17, conditionnel: 18 };
+  FR.TENSE_DAY = { present: 1, imperatif: 8, futurproche: 8, pc: 9, imparfait: 12, futur: 17, conditionnel: 18 };
+  FR.tensesFor = (n) => Object.keys(CONJ.TENSES).filter((t) => FR.TENSE_DAY[t] <= +n);
   FR.expand = (s) => { // "sommes allé(e)s" → variants
     let out = [s.replace(/\(e\)|\(s\)/g, '')];
     if (/\(e\)/.test(s)) { const v = new Set(); [['', ''], ['e', ''], ['', 's'], ['e', 's']].forEach(([e, p]) => v.add(s.replace('(e)', e).replace('(s)', p))); v.add(s.replace(/\(e\)/g, 'e').replace(/\(s\)/g, '')); out = Array.from(v).concat([s]); }
     return out;
   };
   FR.conjItem = (v, tense, k) => {
+    if (tense === 'imperatif') {
+      const f = CONJ.forms(v, 'imperatif')[k]; if (!f) return null;
+      const who = { 1: 'tu', 3: 'nous', 4: 'vous' }[k];
+      return { id: 'V-' + v.i + '-imp-' + k, t: 'fill', conj: true, q: `(${who}) ___ !`, label: `${v.i} · Impératif`, a: [f, f + ' !'], show: f + ' !', why: `<b>${esc(f)} !</b> — ${esc(v.i)} (${esc(v.e)}), imperative, ${who}. -ER verbs drop the -s in the tu form.`, src: { verb: v.i } };
+    }
     const full = CONJ.line(v, tense, k); if (!full) return null;
     let subj, rest;
     if (full.startsWith("j'")) { subj = "j'"; rest = full.slice(2); }

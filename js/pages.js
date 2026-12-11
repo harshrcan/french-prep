@@ -64,6 +64,7 @@
     return {
       grammar: [L.title, a(`#/lesson/${d}`, 'Learn', 1) + a(`#/lesson/${d}/practice`, 'Practice') + a(`#/lesson/${d}/map`, 'Map')],
       words: [`${sp ? sp.title : ''} · 50 words`, a(`#/words/${d}`, 'Learn the 50', 1) + a(`#/words/${d}/quiz`, 'Quick test')],
+      verbs: [`50 verbs in ${FR.tensesFor(d).map((t) => TSHORT[t]).join(', ')}`, a(`#/lesson/${d}/verbs`, 'Open the 50', 1) + a(`#/cards/vb${d}?cram=1`, 'Flashcards')],
       revise: [rv ? `The 50 words from your last session: ${FR.speak(rv) ? FR.speak(rv).title : ''}` : 'Appears after you finish a word list', rv ? a(`#/words/${rv}/revise`, 'Revise', 1) + a(`#/words/${rv}/quiz`, 'Test') : ''],
       speaking: [`${sp ? sp.title : ''}: answer 4 questions aloud`, a(`#/lesson/${d}/speak`, 'Speak', 1) + a(`#/shadow/${sid}`, 'Shadow')],
       story: [`${FR.story(sid).title}${fic ? ' · or fiction: ' + fic.title : ''}`, a(`#/story/${sid}`, 'Read', 1) + a(`#/story/${sid}/listen`, 'Listen') + (fic ? a(`#/story/${fic.id}`, 'Fiction') : '')],
@@ -122,7 +123,7 @@
     setTop(FR.tname(L.day), '#/lessons');
     const rec = FR.lesRec(L.day);
     if (tab === 'retest') return startLessonSet(L, 'retest');
-    const tabs = [['learn', 'Learn'], ['map', 'Concept map'], ['practice', 'Practice'], ['speak', 'Speak'], ['verbs', 'Verbs'], ['words', 'Words'], ['story', 'Story']];
+    const tabs = [['learn', 'Learn'], ['map', 'Concept map'], ['practice', 'Practice'], ['verbs', '50 verbs'], ['speak', 'Speak'], ['words', 'Words'], ['story', 'Story']];
     let body = '';
     if (tab === 'learn') {
       if (!rec.seen) { rec.seen = Date.now(); FR.save(); }
@@ -143,15 +144,11 @@
           <button class="tile" data-set="fill"><div class="k">${cnt('fill')} questions</div><div class="t">Fill-ups only</div><div class="s">Recall the exact form.</div></button>
           <button class="tile" data-set="order"><div class="k">${cnt('order')} questions</div><div class="t">Sentence building</div><div class="s">Word order and structure.</div></button>
           <button class="tile" data-set="write"><div class="k">${cnt('write')} questions</div><div class="t">Translation</div><div class="s">Produce full sentences.</div></button>
-          <a class="tile" href="#/drill?day=${L.day}"><div class="k">verbs</div><div class="t">Conjugation drill</div><div class="s">${esc(L.verbs.slice(0, 5).join(', '))}…</div></a>
+          <a class="tile" href="#/lesson/${L.day}/verbs"><div class="k">50 verbs</div><div class="t">Conjugation drill</div><div class="s">This topic's 50 verbs in every tense so far.</div></a>
           <a class="tile" href="#/dict?day=${L.day}"><div class="k">listening</div><div class="t">Dictation</div><div class="s">Write what you hear.</div></a>
         </div>`;
     } else if (tab === 'verbs') {
-      const vs = L.verbs.map((n) => VERBS.find((v) => v.i === n)).filter(Boolean);
-      const tenses = Object.keys(CONJ.TENSES).filter((t) => FR.TENSE_DAY[t] <= L.day);
-      body = `<div class="row" style="margin-bottom:12px"><a class="btn pri" href="#/drill?day=${L.day}">${ICON.bolt} Drill these verbs</a></div><p class="dim">Tenses shown are the ones covered up to this topic. Tap any line to hear it.</p>
-        ${vs.map((v) => `<div class="card"><div class="row between"><h3 style="margin:0"><span class="fr">${esc(v.i)}</span> <span class="dim" style="font-size:.8em;font-family:var(--sans)">${esc(v.e)}</span></h3><a class="btn sm ghost" href="#/verb/${encodeURIComponent(v.i)}">All tenses</a></div>
-        <div class="conj" style="margin-top:10px">${tenses.map((t) => conjCard(v, t)).join('')}</div></div>`).join('')}`;
+      body = verbs50Body(L.day);
     } else if (tab === 'words') {
       const dk = FR.deck(L.deck);
       body = `<div class="row" style="margin-bottom:12px"><a class="btn pri" href="#/cards/${dk.id}">${ICON.cards} Study this deck</a><a class="btn" href="#/cards/${dk.id}?cram=1">Cram all</a></div>
@@ -167,6 +164,7 @@
     $$('.lesson-tabs button', main).forEach((b) => (b.onclick = () => { location.hash = '#/lesson/' + L.day + (b.dataset.t === 'learn' ? '' : '/' + b.dataset.t); }));
     if (tab === 'map') bindMap(main);
     if (tab === 'speak') bindSpeak(FR.speak(L.day));
+    if (tab === 'verbs') bindVerbs50(L.day);
     $$('[data-set]', main).forEach((b) => (b.onclick = () => startLessonSet(L, b.dataset.set)));
   }
   function startLessonSet(L, kind) {
@@ -229,6 +227,35 @@
     main.innerHTML = `<div class="hero"><div class="char-corner">${FR.CHAR.student}</div><h1>Speaking topics</h1><p class="dim">One speaking topic for each grammar topic, using that grammar. Each has vocabulary, native phrases, graded questions, opinion builders and two sample answers (your level and B1).</p></div>
       <div class="grid g2">${FR.SPEAK.map((t) => { const r = (S().sp || {})[t.day]; return `<a class="tile ${t.day === d ? 'today' : ''}" href="#/lesson/${t.day}/speak"><div class="row between"><span class="k">${esc(FR.tname(t.day))} · ${esc(t.lvl)}</span>${r && r.q ? `<span class="pill ok">${r.q} answers</span>` : ''}</div><div class="t">${esc(t.title)}</div><div class="s">${esc(t.focus)}</div></a>`; }).join('')}</div>`;
   }
+  /* ---------- 50 verbs per topic ---------- */
+  const TSHORT = { present: 'Présent', imperatif: 'Impératif', futurproche: 'Futur proche', pc: 'Passé composé', imparfait: 'Imparfait', futur: 'Futur', conditionnel: 'Conditionnel' };
+  function verbs50Body(n) {
+    const vs = (window.VB50 || {})[n] || [], tenses = FR.tensesFor(n), st = S(), r = (st.vb || {})[n] || {}, newest = tenses.slice().sort((a, b) => FR.TENSE_DAY[b] - FR.TENSE_DAY[a])[0];
+    const dk = FR.deck('vb' + n), ds = dk ? FR.deckStats(dk) : { learned: 0, total: 50 };
+    return `<div class="card"><div class="row between"><div><div class="eyebrow">50 verbs · tenses so far</div><div class="row" style="gap:6px;margin-top:6px">${tenses.map((t) => `<span class="pill ${t === newest ? 'gold' : ''}">${TSHORT[t]}${t === newest && tenses.length > 1 ? ' · new' : ''}</span>`).join('')}</div></div></div>
+        <div class="row" style="margin-top:12px"><button class="btn pri" data-a="vdrill">${ICON.bolt} Conjugation drill (20)</button><a class="btn" href="#/cards/vb${n}?cram=1">${ICON.cards} Flashcards</a><button class="btn" data-a="vmean">Meaning test (20)</button></div>
+        <p class="dim" style="font-size:12.5px;margin:10px 0 0">Learned ${ds.learned}/${ds.total} on flashcards${r.drill ? ' · best drill ' + r.drill + '%' : ''}${r.test ? ' · best meaning test ' + r.test + '%' : ''}. The drill leans on the newest tense. Score 70%+ on the drill or the meaning test to finish this step.</p></div>
+      <div class="row between" style="margin:4px 0 8px"><span class="dim" style="font-size:13px">Show every verb in:</span><select id="vtense" style="width:auto;padding:6px 10px">${tenses.map((t) => `<option value="${t}" ${t === newest ? 'selected' : ''}>${TSHORT[t]}</option>`).join('')}</select></div>
+      <div class="card tight" id="vlist"></div>`;
+  }
+  function verbRow(v, t, i) {
+    const lines = [0, 1, 2, 3, 4, 5].map((k) => CONJ.line(v, t, k)).filter(Boolean);
+    return `<details class="vrow"><summary class="list-row" style="cursor:pointer"><span class="tag">${i + 1}</span><div class="grow"><span class="fr">${esc(v.i)}</span> <span class="dim" style="font-size:13px">· ${esc(v.e || '')}</span><div class="fr dim" style="font-size:13.5px">${esc(lines[0] || '')}${lines.length > 1 ? ' · ' + esc(lines[lines.length - 1]) : ''}</div></div>${FR.sayBtn(v.i)}</summary>
+      <div class="conj" style="margin:6px 0 12px">${CURT.map((tt) => conjCard(v, tt)).join('')}</div></details>`;
+  }
+  let CURT = [];
+  function bindVerbs50(n) {
+    const vs = (window.VB50 || {})[n] || [], sel = $('#vtense'); CURT = FR.tensesFor(n);
+    const draw = () => { $('#vlist').innerHTML = vs.map((v, i) => verbRow(v, sel.value, i)).join(''); };
+    sel.onchange = draw; draw();
+    main.querySelector('[data-a=vdrill]').onclick = () => { setTop('50 verbs · drill', '#/lesson/' + n + '/verbs'); runDrill(vs, FR.tensesFor(n), 20, FR.tname(n) + ' · 50 verbs', n); };
+    main.querySelector('[data-a=vmean]').onclick = () => {
+      setTop('50 verbs · meanings', '#/lesson/' + n + '/verbs');
+      const pick = sample(vs.filter((v) => v.e), 20);
+      const items = pick.map((v, i) => { const toEn = i % 2 === 0, others = sample(vs.filter((x) => x.i !== v.i && x.e), 3); return { id: 'VM-' + v.i + (toEn ? '-e' : '-f'), t: 'mcq', q: esc(toEn ? v.i : v.e), opts: [toEn ? v.e : v.i].concat(others.map((o) => (toEn ? o.e : o.i))), a: toEn ? v.e : v.i, why: `<b>${esc(v.i)}</b> = ${esc(v.e)} · p.p. ${esc(CONJ.participle(v.tail ? v.head : v))}`, label: toEn ? 'What does this verb mean?' : 'Which verb is it?', src: { verb: v.i } }; });
+      FR.runSet({ el: main, items, title: '50 verbs · meanings', mode: 'verbs', onResult: (r) => { if (r.quit) return; const st = S(); st.vb = st.vb || {}; const rr = (st.vb[n] = st.vb[n] || {}); rr.test = Math.max(rr.test || 0, r.pct); if (r.pct >= 70) FR.markBlock('verbs'); FR.save(true); }, onQuit: () => { location.hash = '#/lesson/' + n + '/verbs'; } });
+    };
+  }
   function conjCard(v, t) { return `<div class="card"><h4>${CONJ.TENSES[t]}</h4>${[0, 1, 2, 3, 4, 5].map((k) => { const l = CONJ.line(v, t, k); return l ? `<div class="l" style="cursor:pointer">${esc(l)}</div>` : ''; }).join('')}</div>`; }
 
   /* ======================= PRACTICE HUB ======================= */
@@ -289,19 +316,26 @@
 
   /* ======================= VERBS ======================= */
   const FAM = { core: 'Core irregulars', er: '-ER verbs', ir: '-IR verbs', re: '-RE / -OIR verbs', refl: 'Reflexive verbs', move: 'Être verbs (movement)' };
+  function allVerbs() {
+    const m = {}; VERBS.forEach((v) => (m[v.i] = v)); Object.values(window.VBANK || {}).forEach((v) => { m[v.i] = Object.assign({}, m[v.i] || {}, v); });
+    const first = {}; Object.entries(window.VB50 || {}).forEach(([n, vs]) => vs.forEach((v) => { if (!first[v.i] || +n < first[v.i]) first[v.i] = +n; }));
+    return Object.values(m).map((v) => Object.assign(v, { t1: first[v.i] || v.d || 1 }));
+  }
   function pageVerbs() {
-    setTop('Verbs', '#/practice');
-    main.innerHTML = `<div class="hero"><h1>Verb bank</h1><p class="dim">${VERBS.length} verbs from the curriculum. Tap a verb for every tense with audio.</p></div>
-      <div class="row" style="margin-bottom:12px"><a class="btn pri" href="#/drill">${ICON.bolt} Start a drill</a></div>
+    setTop('Verbs', '#/practice'); const all = allVerbs();
+    main.innerHTML = `<div class="hero"><h1>Verb bank</h1><p class="dim">${all.length} verbs. Every topic has its own 50 to practise. Tap a verb for all its tenses with audio.</p></div>
+      <div class="row" style="margin-bottom:12px"><a class="btn pri" href="#/drill">${ICON.bolt} Start a drill</a><a class="btn" href="#/lesson/${FR.curDay()}/verbs">Current topic's 50 verbs</a></div>
       <input type="text" id="vq" placeholder="Search a verb (French or English)" style="margin-bottom:14px">
       <div id="vl"></div>`;
-    const draw = (f) => { f = (f || '').toLowerCase(); $('#vl').innerHTML = Object.keys(FAM).map((k) => { const vs = VERBS.filter((v) => v.f === k && (!f || v.i.includes(f) || v.e.toLowerCase().includes(f))); return vs.length ? `<h3>${FAM[k]}</h3><div class="card tight">${vs.map((v) => `<a class="list-row" href="#/verb/${encodeURIComponent(v.i)}" style="color:var(--tx)"><div class="grow"><span class="fr">${esc(v.i)}</span> <span class="dim" style="font-size:13px">· ${esc(v.e)}</span></div><span class="tag" title="${esc(FR.tname(v.d))}">topic ${v.d}</span></a>`).join('')}</div>` : ''; }).join(''); };
+    const draw = (f) => { f = (f || '').toLowerCase(); $('#vl').innerHTML = LESSONS.map((L) => { const vs = all.filter((v) => v.t1 === L.day && (!f || v.i.includes(f) || (v.e || '').toLowerCase().includes(f))).sort((x, y) => x.i.localeCompare(y.i, 'fr')); return vs.length ? `<h3>${esc(FR.tname(L.day))} <span class="dim" style="font-size:.75em">(${vs.length} new)</span></h3><div class="card tight">${vs.map((v) => `<a class="list-row" href="#/verb/${encodeURIComponent(v.i)}" style="color:var(--tx)"><div class="grow"><span class="fr">${esc(v.i)}</span> <span class="dim" style="font-size:13px">· ${esc(v.e || '')}</span></div></a>`).join('')}</div>` : ''; }).join(''); };
     draw(); $('#vq').oninput = (e) => draw(e.target.value);
   }
   function pageVerb(inf) {
-    const v = VERBS.find((x) => x.i === decodeURIComponent(inf)); if (!v) return notFound();
+    const name = decodeURIComponent(inf), v = allVerbs().find((x) => x.i === name); if (!v) return notFound();
     setTop(v.i, '#/verbs');
-    main.innerHTML = `<div class="eyebrow">${FAM[v.f]} · introduced in: ${esc(FR.tname(v.d))}</div><h1 class="fr">${esc(v.i)} ${FR.sayBtn(v.i)}</h1><p class="dim">${esc(v.e)} · participle <b class="fr">${esc(CONJ.participle(v))}</b> · auxiliary <b>${CONJ.aux(v)}</b></p>
+    const ins = Object.entries(window.VB50 || {}).filter(([n, vs]) => vs.some((x) => x.i === v.i)).map(([n]) => +n);
+    const pv = v.tail ? v.head : v;
+    main.innerHTML = `<div class="eyebrow">${ins.length ? 'In the 50 verbs of: ' + ins.map((n) => esc(FR.tname(n))).join(', ') : 'Verb bank'}</div><h1 class="fr">${esc(v.i)} ${FR.sayBtn(v.i)}</h1><p class="dim">${esc(v.e || '')} · participle <b class="fr">${esc(CONJ.participle(pv) + (v.tail ? ' ' + v.tail : ''))}</b> · auxiliary <b>${CONJ.aux(pv)}</b></p>
       <div class="conj">${Object.keys(CONJ.TENSES).map((t) => conjCard(v, t)).join('')}</div>
       <div class="row" style="margin-top:14px"><a class="btn pri" href="#/drill?verb=${encodeURIComponent(v.i)}">${ICON.bolt} Drill this verb</a></div>`;
   }
@@ -309,13 +343,13 @@
     setTop('Verb drill', '#/practice'); const st = S();
     if (q.day || q.verb) {
       let vs, tenses;
-      if (q.verb) { vs = VERBS.filter((v) => v.i === q.verb); tenses = Object.keys(CONJ.TENSES).filter((t) => FR.TENSE_DAY[t] <= Math.max(FR.curDay(), 1) || st.scope === 'all'); if (!tenses.length) tenses = ['present']; }
+      if (q.verb) { vs = allVerbs().filter((v) => v.i === q.verb); tenses = Object.keys(CONJ.TENSES).filter((t) => FR.TENSE_DAY[t] <= Math.max(FR.curDay(), 1) || st.scope === 'all'); if (!tenses.length) tenses = ['present']; }
       else { const L = FR.lesson(q.day); vs = L.verbs.map((n) => VERBS.find((v) => v.i === n)).filter(Boolean); tenses = Object.keys(CONJ.TENSES).filter((t) => FR.TENSE_DAY[t] <= L.day); }
       return runDrill(vs, tenses, 15, q.day ? FR.tname(q.day) + ' · verbs' : q.verb);
     }
-    const d = FR.curDay(), sel = st.drillSel || { set: 'unlocked', tenses: Object.keys(CONJ.TENSES).filter((t) => FR.TENSE_DAY[t] <= d), n: 15 };
+    const d = FR.curDay(), sel = st.drillSel || { set: 'vb50', tenses: Object.keys(CONJ.TENSES).filter((t) => FR.TENSE_DAY[t] <= d), n: 15 };
     main.innerHTML = `<div class="hero"><h1>Verb drill</h1><p class="dim">Type the verb form for the subject shown. Accents count. Lifetime: ${st.drill.c}/${st.drill.n} correct.</p></div>
-      <div class="card"><h4>Verbs</h4><div class="seg" id="vset">${[['day', 'Current topic'], ['unlocked', 'Topics so far'], ['core', 'Core 10'], ['all', 'All']].map(([k, t]) => `<button data-v="${k}" class="${sel.set === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="card"><h4>Verbs</h4><div class="seg" id="vset">${[['vb50', 'Current 50 verbs'], ['day', 'Lesson verbs'], ['unlocked', 'Topics so far'], ['all', 'All']].map(([k, t]) => `<button data-v="${k}" class="${sel.set === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <h4 style="margin-top:16px">Tenses</h4><div class="row" id="tset">${Object.entries(CONJ.TENSES).map(([k, t]) => `<button class="btn sm ${sel.tenses.includes(k) ? 'pri' : ''}" data-t="${k}">${t}</button>`).join('')}</div>
       <h4 style="margin-top:16px">Questions</h4><div class="seg" id="nset">${[10, 15, 25, 40].map((n) => `<button data-n="${n}" class="${sel.n === n ? 'on' : ''}">${n}</button>`).join('')}</div>
       <button class="btn pri block" style="margin-top:18px" id="go">Start drill</button></div>`;
@@ -325,18 +359,18 @@
     $('#go').onclick = () => {
       if (!sel.tenses.length) return FR.toast('Pick at least one tense.');
       st.drillSel = sel; FR.save();
-      const vs = sel.set === 'day' ? FR.lesson(d).verbs.map((n) => VERBS.find((v) => v.i === n)).filter(Boolean) : sel.set === 'core' ? VERBS.filter((v) => v.f === 'core') : sel.set === 'unlocked' ? VERBS.filter((v) => v.d <= d) : VERBS;
-      runDrill(vs, sel.tenses, sel.n, 'Verb drill');
+      const vs = sel.set === 'vb50' ? ((window.VB50 || {})[d] || []) : sel.set === 'all' ? allVerbs() : sel.set === 'day' ? FR.lesson(d).verbs.map((n) => VERBS.find((v) => v.i === n)).filter(Boolean) : sel.set === 'core' ? VERBS.filter((v) => v.f === 'core') : sel.set === 'unlocked' ? VERBS.filter((v) => v.d <= d) : VERBS;
+      runDrill(vs, sel.tenses, sel.n, 'Verb drill', sel.set === 'vb50' ? d : null);
     };
   }
-  function runDrill(vs, tenses, n, title) {
+  function runDrill(vs, tenses, n, title, topic) {
     const latest = tenses.slice().sort((a, b) => FR.TENSE_DAY[b] - FR.TENSE_DAY[a])[0];
     const items = []; let guard = 0;
     while (items.length < n && guard++ < 500) {
       const v = vs[Math.floor(Math.random() * vs.length)], t = Math.random() < 0.4 ? latest : tenses[Math.floor(Math.random() * tenses.length)], k = Math.floor(Math.random() * 6);
       const it = FR.conjItem(v, t, k); if (it && !items.find((x) => x.id === it.id)) items.push(it);
     }
-    FR.runSet({ el: main, items, title, mode: 'drill', onResult: (r) => { const st = S(); st.drill.n += r.n; st.drill.c += r.res.filter((x) => x.score >= 1).length; if (r.n >= 10) FR.markBlock('grammar'); FR.save(); }, onQuit: () => { location.hash = '#/drill'; } });
+    FR.runSet({ el: main, items, title, mode: 'drill', onResult: (r) => { const st = S(); st.drill.n += r.n; st.drill.c += r.res.filter((x) => x.score >= 1).length; if (topic) { st.vb = st.vb || {}; const rr = (st.vb[topic] = st.vb[topic] || {}); rr.drill = Math.max(rr.drill || 0, r.pct); if (r.n >= 15 && r.pct >= 70) FR.markBlock('verbs'); } FR.save(); }, onQuit: () => { location.hash = topic ? '#/lesson/' + topic + '/verbs' : '#/drill'; } });
   }
 
   /* ======================= STORIES ======================= */

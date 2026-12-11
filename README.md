@@ -19,6 +19,11 @@ Topics keep their internal number (1–20) so saved progress stays attached; the
 - 50 words a day: the day's speaking-topic deck (vocab + verbs + `words50.js`), revised the next day.
 - AI chat partner: Supabase edge function `fr-chat` (source in `supabase/functions/fr-chat`). Needs secrets `ANTHROPIC_API_KEY` and `CHAT_USERS` (app usernames allowed, comma-separated); optional `CHAT_MODEL`. 150 messages/day per user.
 
+## 50 verbs per topic (v8)
+- `js/data/verb50.js`: 50 themed verbs for each topic (401 distinct), verbs repeat so they come back in new tenses.
+- `js/verbs2.js`: builds full conjugations from French verb families (spelling-change -ER, partir/ouvrir/venir/tenir types, -duire, -indre, -aître, prendre/mettre/faire/écrire/lire families, expressions like "avoir peur") and adds the imperative. Hand-written verbs in `verbs.js` take priority.
+- Tenses unlock by topic: présent (1), impératif + futur proche (8), passé composé (9), imparfait (12), futur simple (17), conditionnel (18).
+
 ## Saving
 Progress saves in the browser (`fr-prep-v1`). Optional cloud save uses the same name + password pattern as Ctrl+Alt+Harsh: Supabase tables `fr_players` / `fr_sessions` (RLS on, no policies) reached only through the `fr_register`, `fr_login`, `fr_load`, `fr_save`, `fr_logout` functions. The key in `js/core.js` is a publishable key.
 
